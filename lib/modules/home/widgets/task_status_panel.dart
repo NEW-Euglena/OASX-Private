@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:oasx/config/theme.dart';
@@ -5,6 +7,8 @@ import 'package:oasx/modules/home/controllers/dashboard_controller.dart';
 import 'package:oasx/modules/home/models/config_model.dart';
 import 'package:oasx/modules/home/widgets/task_status_row.dart';
 import 'package:oasx/translation/i18n_content.dart';
+
+part 'task_date_distribution.dart';
 
 /// Renders the overview task list for the active config workbench.
 class TaskStatusPanel extends StatefulWidget {
@@ -36,6 +40,24 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
   final ScrollController _scrollController = ScrollController();
   final Set<String> _hiddenTaskIds = <String>{};
   String _searchQuery = '';
+  DateTime? _selectedDate;
+  Timer? _midnight;
+
+  @override
+  void initState() {
+    super.initState();
+    _watchDate();
+  }
+
+  void _watchDate() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(tomorrow.difference(now), () {
+      if (!mounted) return;
+      setState(() => _selectedDate = null);
+      _watchDate();
+    });
+  }
 
   @override
   void didUpdateWidget(covariant TaskStatusPanel oldWidget) {
@@ -49,6 +71,7 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
 
   @override
   void dispose() {
+    _midnight?.cancel();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -61,16 +84,27 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
       final quickScheduleLocked = widget.controller.isBulkQuickScheduling;
       final rawTasks = _collectTasks(widget.scriptModel);
       _pruneHiddenTaskIds(rawTasks);
-      final visibleTasks = rawTasks
+      final today = DateUtils.dateOnly(DateTime.now());
+      final matching = rawTasks
           .where((task) => !_hiddenTaskIds.contains(task.rowId))
           .where(_matchesTaskQuery)
+          .toList();
+      final visibleTasks = matching
+          .where((task) => _selectedDate == null || taskScheduleDay(task, today) == _selectedDate)
           .toList();
       return Column(
         children: [
           _OverviewMetricCard(controller: widget.controller),
           const SizedBox(height: 10),
           _buildSearchField(),
-          const SizedBox(height: 12),
+          TaskDateDistribution(
+            counts: taskDateCounts(matching, today),
+            selectedDate: _selectedDate,
+            onSelected: (day) {
+              setState(() => _selectedDate = day);
+              _scrollTaskListToTop();
+            },
+          ),
           Expanded(
             child: visibleTasks.isEmpty
                 ? Center(child: Text(_emptyMessage))
@@ -245,6 +279,7 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
 
   /// Clears local search and hidden-row state when the active config changes.
   void _clearSearchState() {
+    _selectedDate = null;
     _hiddenTaskIds.clear();
     _searchController.clear();
     _searchQuery = '';
