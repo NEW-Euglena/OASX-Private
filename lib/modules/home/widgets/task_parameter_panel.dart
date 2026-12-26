@@ -23,38 +23,19 @@ class TaskParameterPanel extends StatefulWidget {
 }
 
 class _TaskParameterPanelState extends State<TaskParameterPanel> {
-  Future<void>? _loadFuture;
-  String _loadKey = '';
-  String _loadScopeKey = '';
-  String _scriptName = '';
-  String _taskName = '';
-  int _reloadSerial = 0;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _ensureLoad();
-  }
-
-  @override
-  void didUpdateWidget(covariant TaskParameterPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _ensureLoad();
-  }
-
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      _ensureLoad();
+      final tab = widget.controller.activeEditor;
+      if (tab == null || tab.script != widget.scriptModel.name) {
+        return const SizedBox.shrink();
+      }
+      final scriptName = tab.script;
+      final taskName = tab.task;
       final dragPayload = widget.controller.activeDragPayload.value;
       final canDragGroups = widget.controller.canUseDesktopDragCopy;
-      if (_taskName.isEmpty) {
-        return const SizedBox.shrink();
-      }
-      final future = _loadFuture;
-      if (future == null) {
-        return const SizedBox.shrink();
-      }
+      final future = tab.load(widget.controller);
+      final loadKey = '$scriptName/$taskName/${tab.revision}';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -69,23 +50,30 @@ class _TaskParameterPanelState extends State<TaskParameterPanel> {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  _taskName.tr,
+                  taskName.tr,
                   style: Theme.of(context).textTheme.titleMedium,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               TaskJsonTransferActions(
-                configName: _scriptName,
-                taskName: _taskName,
-                onImported: _reloadCurrentTask,
+                configName: scriptName,
+                taskName: taskName,
+                key: ObjectKey(tab),
+                editor: tab.editor,
+                onImported: () async {
+                  if (!mounted) return;
+                  final reload = tab.load(widget.controller, reload: true);
+                  setState(() {});
+                  await reload;
+                },
               ),
             ],
           ),
           const SizedBox(height: 8),
           Expanded(
             child: FutureBuilder<void>(
-              key: ValueKey(_loadKey),
+              key: ValueKey(loadKey),
               future: future,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
@@ -97,22 +85,24 @@ class _TaskParameterPanelState extends State<TaskParameterPanel> {
                   );
                 }
                 return Args(
-                  key: ValueKey<String>('args-$_loadKey'),
-                  scriptName: _scriptName,
-                  taskName: _taskName,
+                  key: ValueKey<String>('args-$loadKey'),
+                  argsController: tab.editor,
+                  scriptName: scriptName,
+                  taskName: taskName,
                   groupDraggable: canDragGroups,
                   stagingMode: true,
                   activeDragPayload: dragPayload,
                   groupDragPayloadBuilder: canDragGroups
                       ? (groupName) => widget.controller.buildGroupDragPayload(
-                          sourceConfig: _scriptName,
-                          taskName: _taskName,
+                          sourceConfig: scriptName,
+                          taskName: taskName,
                           groupName: groupName,
                         )
                       : null,
                   onGroupDragStarted: widget.controller.startConfigDrag,
                   onGroupDragEnded: widget.controller.clearConfigDrag,
                   onCancel: () async {
+                    widget.controller.removeEditor(tab);
                     await widget.controller.closeTaskParameters();
                   },
                 );
@@ -122,74 +112,5 @@ class _TaskParameterPanelState extends State<TaskParameterPanel> {
         ],
       );
     });
-  }
-
-  void _ensureLoad() {
-    final nextTask = widget.controller.activeTaskName.value.trim();
-    final nextScript = widget.scriptModel.name.trim();
-    final nextScope = widget.controller.linkedScopeScriptsFor(nextScript);
-    final argsController = Get.find<ArgsController>();
-    final nextScopeKey = '$nextScript/$nextTask';
-    if (nextTask.isEmpty || nextScopeKey == _loadScopeKey) {
-      if (nextTask.isEmpty) {
-        _loadKey = '';
-        _loadScopeKey = '';
-        _loadFuture = null;
-        _scriptName = '';
-        _taskName = '';
-        argsController.updateScopeScripts(const []);
-      } else {
-        argsController.updateScopeScripts(nextScope, config: nextScript);
-      }
-      return;
-    }
-    _startLoad(nextScript, nextTask, nextScope);
-  }
-
-  Future<void> _reloadCurrentTask() async {
-    final script = _scriptName.trim();
-    final task = _taskName.trim();
-    if (script.isEmpty || task.isEmpty) {
-      return;
-    }
-    _reloadSerial++;
-    final scope = widget.controller.linkedScopeScriptsFor(script);
-    setState(() {
-      _startLoad(script, task, scope, force: true);
-    });
-    await _loadFuture;
-  }
-
-  void _startLoad(
-    String script,
-    String task,
-    List<String> scope, {
-    bool force = false,
-  }) {
-    _scriptName = script;
-    _taskName = task;
-    _loadScopeKey = '$script/$task';
-    if (force) {
-      _loadKey = '$_loadScopeKey/$_reloadSerial';
-    } else {
-      _loadKey = _loadScopeKey;
-    }
-    final argsController = Get.find<ArgsController>();
-    _loadFuture = argsController.loadGroups(
-      config: _scriptName,
-      task: _taskName,
-      stagingMode: true,
-      scopeScripts: scope,
-      saveArgumentOverride: (config, task, group, argument, type, value) {
-        return widget.controller.applyLinkedSetArgument(
-          config: config,
-          task: task,
-          group: group,
-          argument: argument,
-          type: type,
-          value: value,
-        );
-      },
-    );
   }
 }

@@ -222,6 +222,7 @@ extension HomeDashboardWorkspaceX on HomeDashboardController {
     if (activeScriptName.value == normalized) {
       return;
     }
+    clearActiveTask();
     activeScriptName.value = normalized;
   }
 
@@ -245,7 +246,7 @@ extension HomeDashboardWorkspaceX on HomeDashboardController {
     final updated = selectedScriptList.toSet();
     if (selected) {
       updated.add(normalized);
-      activeScriptName.value = normalized;
+      setActiveScript(normalized);
     } else {
       updated.remove(normalized);
       if (activeScriptName.value == normalized) {
@@ -279,6 +280,7 @@ extension HomeDashboardWorkspaceX on HomeDashboardController {
       return;
     }
     activeWorkbenchSidebarTab.value = value;
+    _storage.write(StorageKey.homeSidebarTab.name, value.name);
     if (workbenchLayoutMode.value != HomeWorkbenchLayoutMode.threePane) {
       setActiveWorkbenchTabValue(value);
     }
@@ -296,6 +298,12 @@ extension HomeDashboardWorkspaceX on HomeDashboardController {
     if (normalized.isEmpty) {
       return;
     }
+    final script = activeScriptName.value;
+    if (script.isEmpty) return;
+    if (editorFor(script, normalized) == null) {
+      editorTabs.add(WorkbenchEditor(script, normalized, source));
+    }
+    _lastPrimaryWorkbenchTab.value = HomeWorkbenchTab.tasks;
     activeTaskName.value = normalized;
     _taskParameterEntrySource.value = source;
     activeWorkbenchTab.value = HomeWorkbenchTab.tasks;
@@ -606,6 +614,6 @@ extension HomeDashboardWorkspaceX on HomeDashboardController {
       workbenchPage.value = HomeWorkbenchPage.scripts;
       return;
     }
-    activeScriptName.value = candidates.isEmpty ? '' : candidates.first.name;
+    setActiveScript(candidates.first.name);
   }
 }

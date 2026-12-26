@@ -22,8 +22,10 @@ class TaskJsonTransferActions extends StatefulWidget {
     required this.configName,
     required this.taskName,
     required this.onImported,
+    this.editor,
   });
 
+  final ArgsController? editor;
   final String configName;
   final String taskName;
   final Future<void> Function() onImported;
@@ -65,14 +67,11 @@ class _TaskJsonTransferActionsState extends State<TaskJsonTransferActions> {
       const TaskJsonImportDialog(),
     );
     if (request == null) return;
-    final argsController = Get.find<ArgsController>();
+    final argsController = widget.editor ?? Get.find<ArgsController>();
     if (argsController.hasDraftChanges && !await _confirmDiscardDraft()) {
       return;
     }
     await _runBusy(() async {
-      if (argsController.hasDraftChanges) {
-        await argsController.discardDraftChanges();
-      }
       await ApiClient().importTaskJson(
         configName: widget.configName,
         taskName: widget.taskName,

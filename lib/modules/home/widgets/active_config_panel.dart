@@ -5,7 +5,7 @@ import 'package:oasx/modules/common/widgets/mist_glass.dart';
 import 'package:oasx/modules/home/controllers/dashboard_controller.dart';
 import 'package:oasx/modules/home/models/config_model.dart';
 import 'package:oasx/modules/home/models/home_workbench_layout.dart';
-import 'package:oasx/modules/home/widgets/log_center_panel.dart';
+import 'package:oasx/modules/home/widgets/workbench_log_dock.dart';
 import 'package:oasx/modules/home/widgets/analysis_panel.dart';
 import 'package:oasx/modules/home/widgets/resource_stat_panel.dart';
 import 'package:oasx/modules/home/widgets/statistics_panel.dart';
@@ -197,7 +197,7 @@ class ActiveConfigPanel extends StatelessWidget {
       HomeWorkbenchTab.stats => const ScriptStatisticsPanel(),
       HomeWorkbenchTab.resources => const ResourceStatPanel(),
       HomeWorkbenchTab.analysis => const ScriptAnalysisPanel(),
-      HomeWorkbenchTab.logs => LogCenterPanel(scriptName: script.name),
+      HomeWorkbenchTab.logs => WorkbenchLogPanel(controller: controller),
     };
   }
 

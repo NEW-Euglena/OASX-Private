@@ -22,6 +22,7 @@ part 'dashboard_controller_drag_copy.dart';
 part 'dashboard_controller_layout.dart';
 part 'dashboard_controller_startup.dart';
 part 'dashboard_controller_workspace.dart';
+part 'dashboard_controller_editors.dart';
 
 /// Abstracts dashboard persistence so tests can avoid platform storage.
 abstract class HomeDashboardStorage {
@@ -140,6 +141,11 @@ class HomeDashboardController extends GetxController {
   final activeWorkbenchSidebarTab = HomeWorkbenchTab.logs.obs;
   final taskCatalogFilter = HomeTaskCatalogFilter.all.obs;
   final activeTaskName = ''.obs;
+  final editorTabs = <WorkbenchEditor>[].obs;
+  final pinnedLogScript = ''.obs;
+  final logHeight = 240.0.obs;
+  final dockLogsBelow = false.obs;
+  final workbenchSidebarCollapsed = false.obs;
   final activeDragPayload = Rxn<ConfigDragPayload>();
   final pendingDragCopyTargets = <String>[].obs;
   final _taskParameterEntrySource = Rxn<HomeTaskParameterEntrySource>();
@@ -152,6 +158,7 @@ class HomeDashboardController extends GetxController {
     _loadSelection();
     _loadWorkbenchCollectionWidth();
     _loadWorkbenchSplitRatio();
+    _loadWorkbenchPanels();
     syncWorkspaceState();
     _workspaceSyncWorker = everAll(
       [_scriptService.scriptOrderList, _scriptService.scriptModelMap],
@@ -164,6 +171,9 @@ class HomeDashboardController extends GetxController {
 
   @override
   void onClose() {
+    for (final tab in editorTabs) {
+      tab.editor.dispose();
+    }
     _workspaceSyncWorker?.dispose();
     _workspaceSyncWorker = null;
     super.onClose();

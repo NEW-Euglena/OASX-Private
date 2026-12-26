@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:oasx/api/api_client.dart';
-import 'package:oasx/modules/args/index.dart';
 import 'package:oasx/modules/common/models/config_drag_payload.dart';
 import 'package:oasx/modules/common/widgets/drag_copy_feedback.dart';
 import 'package:oasx/modules/home/controllers/dashboard_controller.dart';
@@ -275,7 +274,6 @@ class _TaskCatalogPanelState extends State<TaskCatalogPanel> {
   }
 
   Future<void> _handleBackFromParameters() async {
-    await Get.find<ArgsController>().discardDraftChanges();
     await widget.controller.closeTaskParameters();
   }
 

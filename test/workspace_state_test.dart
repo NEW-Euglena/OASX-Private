@@ -37,6 +37,8 @@ class Store implements HomeDashboardStorage {
 
 class Offline extends ScriptService {
   @override
+  // 离线测试不可执行父类的真实后端连接。
+  // ignore: must_call_super
   Future<void> onInit() async {}
   @override
   Future<void> onClose() async {}

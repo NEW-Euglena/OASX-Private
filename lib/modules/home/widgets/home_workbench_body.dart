@@ -75,6 +75,7 @@ class _HomeWorkbenchBodyState extends State<HomeWorkbenchBody> {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
+      _forceTwoPane = widget.controller.workbenchSidebarCollapsed.value;
       final persistedCollectionWidth =
           widget.controller.workbenchCollectionWidth.value;
       final persistedSplitRatio = widget.controller.workbenchSplitRatio.value;
@@ -203,6 +204,7 @@ class _HomeWorkbenchBodyState extends State<HomeWorkbenchBody> {
           !_hasRestoreTriggerChanged()) {
         return;
       }
+      widget.controller.setWorkbenchSidebarCollapsed(false);
       setState(() {
         _forceTwoPane = false;
         _forcedTwoPaneWidth = null;
@@ -317,6 +319,7 @@ class _HomeWorkbenchBodyState extends State<HomeWorkbenchBody> {
       };
       widget.controller.setActiveWorkbenchTabValue(preservedTab);
     }
+    widget.controller.setWorkbenchSidebarCollapsed(_collapseOnRelease);
     setState(() {
       _forceTwoPane = _collapseOnRelease;
       _forcedTwoPaneWidth = _collapseOnRelease ? _lastResolvedWidth : null;
@@ -335,6 +338,7 @@ class _HomeWorkbenchBodyState extends State<HomeWorkbenchBody> {
     if (!_forceTwoPane || !mounted) {
       return;
     }
+    widget.controller.setWorkbenchSidebarCollapsed(false);
     setState(() {
       _forceTwoPane = false;
       _forcedTwoPaneWidth = null;

@@ -3,7 +3,7 @@ import 'package:get/get.dart';
 import 'package:oasx/modules/common/widgets/mist_glass.dart';
 import 'package:oasx/modules/home/controllers/dashboard_controller.dart';
 import 'package:oasx/modules/home/models/home_workbench_layout.dart';
-import 'package:oasx/modules/home/widgets/log_center_panel.dart';
+import 'package:oasx/modules/home/widgets/workbench_log_dock.dart';
 import 'package:oasx/modules/home/widgets/analysis_panel.dart';
 import 'package:oasx/modules/home/widgets/resource_stat_panel.dart';
 import 'package:oasx/modules/home/widgets/statistics_panel.dart';
@@ -15,14 +15,10 @@ class WorkbenchSidebarPanel extends StatelessWidget {
   const WorkbenchSidebarPanel({
     super.key,
     required this.controller,
-    required this.scriptName,
   });
 
   /// Dashboard controller that owns sidebar tab state.
   final HomeDashboardController controller;
-
-  /// Active script rendered by the sidebar.
-  final String scriptName;
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +57,7 @@ class WorkbenchSidebarPanel extends StatelessWidget {
                   HomeWorkbenchTab.resources => const ResourceStatPanel(),
                   HomeWorkbenchTab.analysis => const ScriptAnalysisPanel(),
                   HomeWorkbenchTab.logs =>
-                    LogCenterPanel(scriptName: scriptName),
+                    WorkbenchLogPanel(controller: controller),
                   _ => const SizedBox.shrink(),
                 },
               ),

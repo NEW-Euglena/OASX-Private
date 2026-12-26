@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:oasx/modules/args/index.dart';
 import 'package:oasx/modules/home/controllers/dashboard_controller.dart';
 import 'package:oasx/modules/home/config_actions.dart';
 import 'package:oasx/modules/home/models/home_workbench_layout.dart';
@@ -8,6 +7,8 @@ import 'package:oasx/modules/home/widgets/active_config_panel.dart';
 import 'package:oasx/modules/home/widgets/config_collection_panel.dart';
 import 'package:oasx/modules/home/widgets/home_workbench_body.dart';
 import 'package:oasx/modules/home/widgets/workbench_sidebar_panel.dart';
+import 'package:oasx/modules/home/widgets/workbench_tabs.dart';
+import 'package:oasx/modules/home/widgets/workbench_log_dock.dart';
 import 'package:oasx/service/script_service.dart';
 import 'package:oasx/translation/i18n_content.dart';
 
@@ -31,55 +32,60 @@ class ConfigWorkbench extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return HomeWorkbenchBody(
+    return WorkbenchFrame(
       controller: controller,
-      collectionBuilder: (layoutMode) => ConfigCollectionPanel(
+      child: WorkbenchLogDock(
         controller: controller,
-        fillHeight: true,
-        loadingAddScript: loadingAddScript,
-        refreshingScripts: refreshingScripts,
-        onAddScriptTap: onAddScriptTap,
-        onRefreshScriptsTap: onRefreshScriptsTap,
-        onActivateScript: (scriptName) =>
-            _activateScript(context, scriptName, layoutMode),
-        onTogglePower: (scriptName, enable) =>
-            controller.applySelectionPowerToggle(
-              sourceScript: scriptName,
-              enable: enable,
-            ),
-        onRenameScript: (scriptName) => _renameScript(context, scriptName),
-        onExportScript: _exportScript,
-        onDeleteScript: (scriptName) => _deleteScript(context, scriptName),
-      ),
-      detailsBuilder: (layoutMode, onExpandRightSidebar) => ActiveConfigPanel(
-        controller: controller,
-        layoutMode: layoutMode,
-        onChangeTab: (tab) => _changeTab(context, tab),
-        onOpenTask: (taskName, source) =>
-            _openTaskFromSource(context, taskName, source),
-        onTogglePower: (scriptName, enable) =>
-            controller.applySelectionPowerToggle(
-              sourceScript: scriptName,
-              enable: enable,
-            ),
-        onRenameScript: (scriptName) => _renameScript(context, scriptName),
-        onDeleteScript: (scriptName) => _deleteScript(context, scriptName),
-        onSetNextRun: _setTaskNextRun,
-        onQuickRun: (taskName) => _quickSchedule(taskName, true),
-        onQuickWait: (taskName) => _quickSchedule(taskName, false),
-        onBulkQuickRun: () => _bulkQuickSchedule(true),
-        onBulkQuickWait: () => _bulkQuickSchedule(false),
-        onExpandRightSidebar: onExpandRightSidebar,
-        onBackToScripts: layoutMode == HomeWorkbenchLayoutMode.singlePane
-            ? () => _showScriptListPage(context)
-            : null,
-      ),
-      sidebar: Obx(() {
-        return WorkbenchSidebarPanel(
+        child: HomeWorkbenchBody(
           controller: controller,
-          scriptName: controller.activeScriptName.value,
-        );
-      }),
+          collectionBuilder: (layoutMode) => ConfigCollectionPanel(
+            controller: controller,
+            fillHeight: true,
+            loadingAddScript: loadingAddScript,
+            refreshingScripts: refreshingScripts,
+            onAddScriptTap: onAddScriptTap,
+            onRefreshScriptsTap: onRefreshScriptsTap,
+            onActivateScript: (scriptName) =>
+                _activateScript(context, scriptName, layoutMode),
+            onTogglePower: (scriptName, enable) =>
+                controller.applySelectionPowerToggle(
+                  sourceScript: scriptName,
+                  enable: enable,
+                ),
+            onRenameScript: (scriptName) => _renameScript(context, scriptName),
+            onExportScript: _exportScript,
+            onDeleteScript: (scriptName) => _deleteScript(context, scriptName),
+          ),
+          detailsBuilder: (layoutMode, onExpandRightSidebar) =>
+              ActiveConfigPanel(
+                controller: controller,
+                layoutMode: layoutMode,
+                onChangeTab: (tab) => _changeTab(context, tab),
+                onOpenTask: (taskName, source) =>
+                    _openTaskFromSource(context, taskName, source),
+                onTogglePower: (scriptName, enable) =>
+                    controller.applySelectionPowerToggle(
+                      sourceScript: scriptName,
+                      enable: enable,
+                    ),
+                onRenameScript: (scriptName) =>
+                    _renameScript(context, scriptName),
+                onDeleteScript: (scriptName) =>
+                    _deleteScript(context, scriptName),
+                onSetNextRun: _setTaskNextRun,
+                onQuickRun: (taskName) => _quickSchedule(taskName, true),
+                onQuickWait: (taskName) => _quickSchedule(taskName, false),
+                onBulkQuickRun: () => _bulkQuickSchedule(true),
+                onBulkQuickWait: () => _bulkQuickSchedule(false),
+                onExpandRightSidebar: onExpandRightSidebar,
+                onBackToScripts:
+                    layoutMode == HomeWorkbenchLayoutMode.singlePane
+                    ? () => _showScriptListPage(context)
+                    : null,
+              ),
+          sidebar: WorkbenchSidebarPanel(controller: controller),
+        ),
+      ),
     );
   }
 
@@ -88,17 +94,6 @@ class ConfigWorkbench extends StatelessWidget {
     String scriptName,
     HomeWorkbenchLayoutMode layoutMode,
   ) async {
-    final argsController = Get.find<ArgsController>();
-    if (!argsController.isDraftMode.value || !argsController.hasDraftChanges) {
-      controller.setActiveScript(scriptName);
-      if (layoutMode == HomeWorkbenchLayoutMode.singlePane) {
-        controller.showWorkspacePage();
-      }
-      return;
-    }
-    if (!await _confirmDiscardDraft(context)) {
-      return;
-    }
     controller.setActiveScript(scriptName);
     if (layoutMode == HomeWorkbenchLayoutMode.singlePane) {
       controller.showWorkspacePage();
@@ -109,16 +104,11 @@ class ConfigWorkbench extends StatelessWidget {
     if (controller.activeWorkbenchTab.value == tab) {
       return;
     }
-    if (!await _confirmDiscardDraft(context)) {
-      return;
-    }
+    if (tab == HomeWorkbenchTab.tasks) controller.clearActiveTask();
     controller.setActiveWorkbenchTabValue(tab);
   }
 
   Future<void> _showScriptListPage(BuildContext context) async {
-    if (!await _confirmDiscardDraft(context)) {
-      return;
-    }
     controller.showScriptListPage();
   }
 
@@ -127,9 +117,6 @@ class ConfigWorkbench extends StatelessWidget {
     String taskName,
     HomeTaskParameterEntrySource source,
   ) async {
-    if (!await _confirmDiscardDraft(context)) {
-      return;
-    }
     controller.openTaskParameters(taskName, source: source);
   }
 
@@ -193,13 +180,14 @@ class ConfigWorkbench extends StatelessWidget {
   }
 
   Future<void> _renameScript(BuildContext context, String scriptName) async {
-    if (!await _confirmDiscardDraft(context)) {
+    if (!await _confirmDiscardDraft(context, scriptName)) {
       return;
     }
     final renamedScript = await ConfigActions.showRenameDialog(
       scriptService: scriptService,
       oldName: scriptName,
     );
+    if (renamedScript != null) controller.removeScriptEditors(scriptName);
     if (renamedScript != null &&
         controller.activeScriptName.value.trim() == scriptName.trim()) {
       controller.setActiveScript(renamedScript);
@@ -208,13 +196,16 @@ class ConfigWorkbench extends StatelessWidget {
   }
 
   Future<void> _deleteScript(BuildContext context, String scriptName) async {
-    if (!await _confirmDiscardDraft(context)) {
+    if (!await _confirmDiscardDraft(context, scriptName)) {
       return;
     }
     await ConfigActions.showDeleteDialog(
       scriptService: scriptService,
       name: scriptName,
     );
+    if (!scriptService.scriptModelMap.containsKey(scriptName)) {
+      controller.removeScriptEditors(scriptName);
+    }
     controller.syncWorkspaceState();
   }
 
@@ -222,9 +213,10 @@ class ConfigWorkbench extends StatelessWidget {
     await ConfigActions.exportScript(name: scriptName);
   }
 
-  Future<bool> _confirmDiscardDraft(BuildContext context) async {
-    final argsController = Get.find<ArgsController>();
-    if (!argsController.isDraftMode.value || !argsController.hasDraftChanges) {
+  Future<bool> _confirmDiscardDraft(BuildContext context, String script) async {
+    final tabs = controller.editorTabs.where((tab) => tab.script == script);
+    if (tabs.any((tab) => tab.editor.isSavingDraft.value)) return false;
+    if (!tabs.any((tab) => tab.editor.hasDraftChanges)) {
       return true;
     }
     final result = await showDialog<bool>(
@@ -247,7 +239,6 @@ class ConfigWorkbench extends StatelessWidget {
     if (result != true) {
       return false;
     }
-    await argsController.discardDraftChanges();
     return true;
   }
 }
