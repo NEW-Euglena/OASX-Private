@@ -52,6 +52,7 @@ class TaskStatusRow extends StatelessWidget {
     required this.dragEnabled,
     required this.swipeEnabled,
     required this.activeDragPayload,
+    this.onInspect,
   });
 
   final HomeDashboardController controller;
@@ -68,6 +69,7 @@ class TaskStatusRow extends StatelessWidget {
   final bool dragEnabled;
   final bool swipeEnabled;
   final ConfigDragPayload? activeDragPayload;
+  final VoidCallback? onInspect;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +104,14 @@ class TaskStatusRow extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
               child: Row(
                 children: [
-                  _TaskTypeIcon(type: task.type, stateColor: stateColor),
+                  Tooltip(
+                    message: '查看任务详情',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: onInspect,
+                      child: _TaskTypeIcon(type: task.type, stateColor: stateColor),
+                    ),
+                  ),
                   const SizedBox(width: 11),
                   Expanded(
                     child: _TaskMeta(

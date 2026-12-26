@@ -63,6 +63,10 @@ class _AnalysisBody extends StatelessWidget {
             labels: {for (final run in this.day.runs) run.taskName: run.taskLabel},
           ),
           const SizedBox(height: 12),
+          if (this.day.randomClickTrend.isNotEmpty) ...[
+            RandomClickTrend(counts: this.day.randomClickTrend),
+            const SizedBox(height: 12),
+          ],
           _buildHeatCanvasCard(context, ops),
           const SizedBox(height: 12),
           _buildReplayCard(context),

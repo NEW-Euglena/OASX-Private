@@ -60,7 +60,12 @@ class _UpdaterViewState extends State<UpdaterView> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text(I18n.updaterInfoUnavailable.tr),
                 TextButton.icon(
-                  onPressed: () => setState(() => request = _load()),
+                  onPressed: () {
+                    final next = _load();
+                    setState(() {
+                      request = next;
+                    });
+                  },
                   icon: const Icon(Icons.refresh),
                   label: Text(I18n.retry.tr),
                 ),

@@ -19,12 +19,13 @@ class _TaskMeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final payload = controller.buildTaskDragPayload(
-      sourceConfig: sourceScriptName,
-      taskName: task.name,
+    final payload = ConfigDragPayload.task(
+      sourceConfigName: sourceScriptName.trim(),
+      taskName: task.name.trim(),
+      scheduleRowId: task.rowId,
     );
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final title = Row(
+    final titleRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
@@ -42,6 +43,12 @@ class _TaskMeta extends StatelessWidget {
         const SizedBox(width: 8),
         MistMiniTag(label: _tagLabel, color: stateColor),
       ],
+    );
+    final title = Tooltip(
+      message: task.type == TaskStatusType.running
+          ? '运行中的任务不能改期'
+          : '拖到上方日期改期，保留原时分秒',
+      child: titleRow,
     );
     final subtitle = Container(
       margin: const EdgeInsets.only(top: 3),

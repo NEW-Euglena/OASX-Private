@@ -150,6 +150,7 @@ class ScriptAnalysisDay {
     required this.tasks,
     required this.runs,
     required this.operations,
+    this.randomClickTrend = const {},
   });
 
   final String scriptName;
@@ -162,6 +163,7 @@ class ScriptAnalysisDay {
   final List<String> tasks;
   final List<ScriptAnalysisRun> runs;
   final List<ScriptAnalysisOperation> operations;
+  final Map<String, int> randomClickTrend;
 
   static ScriptAnalysisDay fromJson(Map<String, dynamic> json, String dateKey) {
     final runs = <ScriptAnalysisRun>[];
@@ -198,7 +200,16 @@ class ScriptAnalysisDay {
       }
     }
 
+    final trend = json['random_click_trend'];
+    final days = trend is Map
+        ? (trend.keys.whereType<String>().where((date) =>
+            date.length == 10 && DateTime.tryParse(date) != null).toList()..sort())
+        : <String>[];
     return ScriptAnalysisDay(
+      randomClickTrend: {
+        for (final date in days.reversed.take(7).toList().reversed)
+          date: _readInt(trend[date]),
+      },
       scriptName: _readString(json['script_name']),
       dateKey: dateKey,
       canvasWidth: _readInt(json['canvas_width'], fallback: 1280),

@@ -23,16 +23,42 @@ Map<DateTime, int> taskDateCounts(
   return counts;
 }
 
+/// 在确认时复查行标识，防止覆盖调度器刚更新的时间。
+DateTime? proposedScheduleTime(
+  ConfigDragPayload payload,
+  String script,
+  Iterable<TaskStatusViewData> rows,
+  DateTime day,
+) {
+  if (!payload.matchesTask(script, payload.taskName) ||
+      payload.scheduleRowId == null ||
+      rows.any((r) => r.name == payload.taskName && r.type == TaskStatusType.running)) {
+    return null;
+  }
+  final row = rows.where((r) => r.rowId == payload.scheduleRowId &&
+      r.name == payload.taskName).firstOrNull;
+  if (row == null) return null;
+  final time = DateTime.tryParse(row.timeText)?.toLocal();
+  if (time == null || DateUtils.isSameDay(time, day)) return null;
+  final target = DateTime(day.year, day.month, day.day, time.hour, time.minute, time.second);
+  if (target.hour != time.hour || !DateUtils.isSameDay(target, day)) return null;
+  return target;
+}
+
 class TaskDateDistribution extends StatelessWidget {
   const TaskDateDistribution({
     super.key,
     required this.counts,
     required this.selectedDate,
     required this.onSelected,
+    this.canDrop,
+    this.onDrop,
   });
   final Map<DateTime, int> counts;
   final DateTime? selectedDate;
   final ValueChanged<DateTime?> onSelected;
+  final bool Function(ConfigDragPayload, DateTime)? canDrop;
+  final void Function(ConfigDragPayload, DateTime)? onDrop;
 
   @override
   Widget build(BuildContext context) {
@@ -46,8 +72,11 @@ class TaskDateDistribution extends StatelessWidget {
           children: [
             for (final (index, pair) in counts.entries.indexed)
               Expanded(
-                child: Builder(
-                  builder: (context) {
+                child: DragTarget<ConfigDragPayload>(
+                  onWillAcceptWithDetails: (details) =>
+                      onDrop != null && (canDrop?.call(details.data, pair.key) ?? false),
+                  onAcceptWithDetails: (details) => onDrop?.call(details.data, pair.key),
+                  builder: (context, incoming, rejected) {
                     final day = pair.key;
                     final active = day == selectedDate;
                     final label = index == 0 ? '今天' : '${day.month}/${day.day}';
@@ -58,9 +87,11 @@ class TaskDateDistribution extends StatelessWidget {
                       button: true,
                       label: full,
                       child: Tooltip(
-                        message: active ? '再次点击显示全部日期' : '$full，点击筛选',
+                        message: active ? '再次点击显示全部日期' : '$full，点击筛选或拖入任务改期',
                         child: Material(
-                          color: active
+                          color: incoming.isNotEmpty
+                              ? colors.primaryContainer
+                              : active
                               ? colors.secondaryContainer
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),

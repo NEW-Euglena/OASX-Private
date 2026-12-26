@@ -16,6 +16,7 @@ class ConfigDragPayload {
   const ConfigDragPayload.task({
     required this.sourceConfigName,
     required this.taskName,
+    this.scheduleRowId,
   })  : kind = ConfigDragKind.task,
         groupName = '',
         taskNames = const <String>[],
@@ -27,6 +28,7 @@ class ConfigDragPayload {
     required this.taskName,
     required this.groupName,
   })  : kind = ConfigDragKind.group,
+        scheduleRowId = null,
         taskNames = const <String>[],
         displayLabel = groupName;
 
@@ -36,8 +38,12 @@ class ConfigDragPayload {
     required this.groupName,
     required this.taskNames,
   })  : kind = ConfigDragKind.taskCatalogGroup,
+        scheduleRowId = null,
         taskName = '',
         displayLabel = groupName;
+
+  /// 仅总览任务携带原排期标识，其他拖拽不能修改日期。
+  final String? scheduleRowId;
 
   /// Drag payload kind.
   final ConfigDragKind kind;

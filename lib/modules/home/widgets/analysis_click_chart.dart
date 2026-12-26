@@ -3,6 +3,58 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:oasx/modules/home/models/script_analysis_models.dart';
 
+/// 趋势按实例统计，与单日任务筛选独立。
+class RandomClickTrend extends StatelessWidget {
+  const RandomClickTrend({super.key, required this.counts});
+  final Map<String, int> counts;
+
+  @override
+  Widget build(BuildContext context) {
+    if (counts.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final peak = counts.values.fold<int>(1, (a, b) => math.max(a, b));
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('随机点击趋势', style: theme.textTheme.titleSmall),
+          Text('本实例全部任务 · 最近 ${counts.length} 个有日志的日期',
+              style: theme.textTheme.bodySmall),
+          const SizedBox(height: 10),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (final entry in counts.entries)
+              Expanded(
+                child: Tooltip(
+                  message: '${entry.key} · 随机点击 ${entry.value} 次',
+                  child: Column(children: [
+                    FittedBox(fit: BoxFit.scaleDown, child: Text('${entry.value}')),
+                    const SizedBox(height: 4),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: 16,
+                      height: 2 + 62 * entry.value.clamp(0, peak) / peak,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(5),
+                        color: entry.value > 0 ? theme.colorScheme.primary
+                            : theme.colorScheme.outlineVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(
+                      entry.key.substring(5).replaceFirst('-', '/'),
+                      style: theme.textTheme.bodySmall,
+                    )),
+                  ]),
+                ),
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
 /// 与热力图共用日期、任务和单轮筛选。
 class AnalysisClickChart extends StatefulWidget {
   const AnalysisClickChart({

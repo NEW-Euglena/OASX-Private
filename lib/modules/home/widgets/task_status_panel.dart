@@ -2,13 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:oasx/api/api_client.dart';
 import 'package:oasx/config/theme.dart';
+import 'package:oasx/modules/args/index.dart' show ArgsController;
+import 'package:oasx/modules/common/models/config_drag_payload.dart';
+import 'package:oasx/utils/time_utils.dart';
 import 'package:oasx/modules/home/controllers/dashboard_controller.dart';
 import 'package:oasx/modules/home/models/config_model.dart';
 import 'package:oasx/modules/home/widgets/task_status_row.dart';
 import 'package:oasx/translation/i18n_content.dart';
 
 part 'task_date_distribution.dart';
+part 'task_schedule_detail.dart';
 
 /// Renders the overview task list for the active config workbench.
 class TaskStatusPanel extends StatefulWidget {
@@ -41,6 +46,8 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
   final Set<String> _hiddenTaskIds = <String>{};
   String _searchQuery = '';
   DateTime? _selectedDate;
+  String? _inspected;
+  bool _moving = false;
   Timer? _midnight;
 
   @override
@@ -65,6 +72,7 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
     if (oldWidget.scriptModel.name == widget.scriptModel.name) {
       return;
     }
+    _inspected = null;
     _clearSearchState();
     _scrollTaskListToTop();
   }
@@ -81,7 +89,7 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
   Widget build(BuildContext context) {
     return Obx(() {
       final dragPayload = widget.controller.activeDragPayload.value;
-      final quickScheduleLocked = widget.controller.isBulkQuickScheduling;
+      final quickScheduleLocked = widget.controller.isBulkQuickScheduling || _moving;
       final rawTasks = _collectTasks(widget.scriptModel);
       _pruneHiddenTaskIds(rawTasks);
       final today = DateUtils.dateOnly(DateTime.now());
@@ -100,13 +108,15 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
           TaskDateDistribution(
             counts: taskDateCounts(matching, today),
             selectedDate: _selectedDate,
+            canDrop: (payload, day) => _proposedTime(payload, day) != null,
+            onDrop: (payload, day) => unawaited(_moveTask(payload, day)),
             onSelected: (day) {
               setState(() => _selectedDate = day);
               _scrollTaskListToTop();
             },
           ),
           Expanded(
-            child: visibleTasks.isEmpty
+            child: _withDetails(visibleTasks, visibleTasks.isEmpty
                 ? Center(child: Text(_emptyMessage))
                 : ListView.separated(
                     key: const PageStorageKey<String>('home-task-status-list'),
@@ -131,16 +141,99 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
                         onEditTask: widget.onEditTask,
                         onDisableTask: _disableTask,
                         onDismissed: _markTaskHidden,
-                        dragEnabled: widget.controller.canUseDesktopDragCopy,
+                        onInspect: () => setState(() {
+                          _inspected = _inspected == task.name ? null : task.name;
+                        }),
+                        dragEnabled: widget.controller.canUseDesktopDragCopy ||
+                            (task.type != TaskStatusType.running &&
+                                DateTime.tryParse(task.timeText) != null),
                         swipeEnabled: !_isSwipeDisabled(task),
                         activeDragPayload: dragPayload,
                       ));
                     },
-                  ),
+                  )),
           ),
         ],
       );
     });
+  }
+
+  Widget _withDetails(List<TaskStatusViewData> rows, Widget list) {
+    final row = rows.where((r) => r.name == _inspected).firstOrNull;
+    if (row == null) return list;
+    final script = widget.scriptModel.name;
+    final detail = TaskScheduleDetail(
+      key: ValueKey((script, row.name, row.timeText)),
+      task: row,
+      script: script,
+      load: () => ApiClient().getScriptTask(script, row.name),
+      close: () => setState(() => _inspected = null),
+      edit: () => widget.onEditTask(row.name),
+    );
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < 670) return detail;
+      return Row(children: [
+        Expanded(child: list),
+        const VerticalDivider(width: 18),
+        SizedBox(width: 246, child: detail),
+      ]);
+    });
+  }
+
+  DateTime? _proposedTime(ConfigDragPayload payload, DateTime day) {
+    final script = widget.scriptModel.name;
+    if (_moving || widget.controller.isBulkQuickScheduling ||
+        widget.controller.activeScriptName.value != script ||
+        !widget.canQuickScheduleTask(payload.taskName) ||
+        _hiddenTaskIds.contains(payload.scheduleRowId) ||
+        day.isBefore(DateUtils.dateOnly(DateTime.now()))) {
+      return null;
+    }
+    return proposedScheduleTime(payload, script, _collectTasks(widget.scriptModel), day);
+  }
+
+  Future<void> _moveTask(ConfigDragPayload payload, DateTime day) async {
+    final proposed = _proposedTime(payload, day);
+    if (proposed == null) return;
+    final script = payload.sourceConfigName;
+    final name = payload.taskName;
+    final time = formatDateTime(proposed);
+    final past = !proposed.isAfter(DateTime.now());
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('调整「${name.tr}」日期'),
+        content: Text('仅修改实例「$script」的下次运行时间。\n$time'
+            '${past ? "\n该时间已到，脚本运行时可能立即执行。" : ""}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('确认改期')),
+        ],
+      ),
+    );
+    if (!mounted || confirm != true) return;
+    if (_proposedTime(payload, day) != proposed ||
+        (!past && !proposed.isAfter(DateTime.now()))) {
+      _notify('任务状态或时间已变化，请重新拖动');
+      return;
+    }
+    setState(() => _moving = true);
+    try {
+      final ok = await Get.find<ArgsController>().updateScriptTaskNextRun(script, name, time);
+      if (!mounted) return;
+      if (ok && widget.scriptModel.name == script && _selectedDate != null) {
+        setState(() => _selectedDate = day);
+      }
+      _notify(ok ? '$script · ${name.tr} 已改到 $time' : '改期失败，请检查连接');
+    } catch (_) {
+      if (mounted) _notify('无法确认改期结果，请刷新任务列表核对');
+    } finally {
+      if (mounted) setState(() => _moving = false);
+    }
+  }
+
+  void _notify(String message) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Builds the local overview search field above the task list.
