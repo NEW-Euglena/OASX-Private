@@ -112,17 +112,10 @@ class ServerController extends GetxController with LogMixin {
 
   void writeDeploy(String value) {
     final filePath = '${rootPathServer.value}\\config\\deploy.yaml';
+    final file = File(filePath);
+    if (!file.existsSync()) throw FileSystemException('找不到部署文件', filePath);
+    file.writeAsStringSync(value, flush: true);
     deployContent.value = value;
-    try {
-      final file = File(filePath);
-      if (file.existsSync()) {
-        file.writeAsStringSync(deployContent.value);
-      } else {
-        deployContent.value = 'File not found';
-      }
-    } catch (e) {
-      deployContent.value = 'Error writing file: $e';
-    }
   }
 
   /// Imports one YAML file into the current OAS deploy config path.

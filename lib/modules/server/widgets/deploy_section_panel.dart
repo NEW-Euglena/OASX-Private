@@ -47,6 +47,7 @@ class _DeploySectionPanelState extends State<DeploySectionPanel> {
               authenticated: authenticated,
               collapsed: _collapsed,
               canSave: authenticated && _editorController.canSave,
+              dirty: _editorController.hasUnsavedChanges,
               canExport: authenticated && !_editorController.hasUnsavedChanges,
               onToggle: _toggleCollapsed,
               onImport: _showImportDialog,
@@ -54,10 +55,14 @@ class _DeploySectionPanelState extends State<DeploySectionPanel> {
               onCopy: _editorController.copy,
               onSave: _editorController.save,
             ),
-            if (authenticated && !_collapsed) ...[
-              const Divider(height: 1),
-              _buildDeployYamlEditor(widget.maxHeight - 50),
-            ],
+            if (authenticated && (!_collapsed || _editorController.hasUnsavedChanges))
+              Offstage(
+                offstage: _collapsed,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Divider(height: 1),
+                  _buildDeployYamlEditor(widget.maxHeight - 50),
+                ]),
+              ),
           ],
         ),
       );
@@ -68,6 +73,7 @@ class _DeploySectionPanelState extends State<DeploySectionPanel> {
     return GetX<ServerController>(builder: (controller) {
       return DeployYamlEditor(
         content: controller.deployContent.value,
+        navigation: true,
         maxHeight: maxHeight,
         onSave: controller.writeDeploy,
         controller: _editorController,
@@ -130,6 +136,7 @@ class _DeploySectionHeader extends StatelessWidget {
     required this.authenticated,
     required this.collapsed,
     required this.canSave,
+    required this.dirty,
     required this.canExport,
     required this.onToggle,
     required this.onImport,
@@ -141,6 +148,7 @@ class _DeploySectionHeader extends StatelessWidget {
   final bool authenticated;
   final bool collapsed;
   final bool canSave;
+  final bool dirty;
   final bool canExport;
   final VoidCallback onToggle;
   final VoidCallback onImport;
@@ -158,7 +166,9 @@ class _DeploySectionHeader extends StatelessWidget {
           if (!authenticated)
             const Icon(Icons.error, color: Colors.red).paddingOnly(right: 6),
           Text(
-            I18n.setupDeploy.tr,
+            dirty ? '未保存 · deploy.yaml' : I18n.setupDeploy.tr,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.left,
             style: Theme.of(context).textTheme.titleMedium,
           ).expanded(),
@@ -172,7 +182,7 @@ class _DeploySectionHeader extends StatelessWidget {
           IconButton(
             tooltip: I18n.importDeployFile.tr,
             icon: const Icon(Icons.file_download_outlined, size: 18),
-            onPressed: authenticated ? onImport : null,
+            onPressed: authenticated && !dirty ? onImport : null,
           ),
           IconButton(
             tooltip: I18n.exportDeployFile.tr,
@@ -180,12 +190,14 @@ class _DeploySectionHeader extends StatelessWidget {
             onPressed: canExport ? onExport : null,
           ),
           IconButton(
+            tooltip: '复制配置',
             icon: const Icon(Icons.content_copy_rounded, size: 18),
             onPressed: canSave ? onCopy : null,
           ),
           IconButton(
-            icon: const Icon(Icons.save_rounded, size: 18),
-            onPressed: canSave ? onSave : null,
+            tooltip: '保存部署配置',
+            icon: Icon(Icons.save_rounded, size: 18, color: dirty ? colorScheme.primary : null),
+            onPressed: canSave && dirty ? onSave : null,
           ),
           Icon(
             collapsed || !authenticated ? Icons.expand_more : Icons.expand_less,

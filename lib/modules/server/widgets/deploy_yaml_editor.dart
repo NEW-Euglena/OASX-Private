@@ -20,6 +20,7 @@ class DeployYamlEditor extends StatefulWidget {
     required this.maxHeight,
     required this.onSave,
     this.controller,
+    this.navigation = false,
   });
 
   /// Source deploy.yaml content.
@@ -33,6 +34,7 @@ class DeployYamlEditor extends StatefulWidget {
 
   /// Optional controller for actions owned by an external header.
   final DeployYamlEditorController? controller;
+  final bool navigation;
 
   @override
   State<DeployYamlEditor> createState() => _DeployYamlEditorState();
@@ -44,6 +46,7 @@ class _DeployYamlEditorState extends State<DeployYamlEditor> {
   final Map<int, TextEditingController> _controllers = {};
   final Map<int, FocusNode> _focusNodes = {};
   final Set<int> _collapsedSections = {};
+  int _section = 0;
 
   @override
   void initState() {
@@ -87,10 +90,15 @@ class _DeployYamlEditorState extends State<DeployYamlEditor> {
     if (!_document.hasEditableValues) {
       return Center(child: Text(I18n.noData.tr));
     }
-    return ListView(
+    final nodes = _visibleCardNodes.toList();
+    final showNav = widget.navigation && nodes.length > 1;
+    final active = _section.clamp(0, nodes.length - 1);
+    final content = ListView(
+      primary: false,
+      key: PageStorageKey('deploy-$active'),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
       children: [
-        for (final node in _visibleCardNodes)
+        for (final node in showNav ? [nodes[active]] : nodes)
           _DeployYamlNodeView(
             node: node,
             level: 0,
@@ -102,6 +110,39 @@ class _DeployYamlEditorState extends State<DeployYamlEditor> {
           ),
       ],
     );
+    if (!showNav) return content;
+    return LayoutBuilder(builder: (context, box) {
+      final wide = box.maxWidth >= 740;
+      final menu = ListView(
+        primary: false,
+        scrollDirection: wide ? Axis.vertical : Axis.horizontal,
+        children: [
+          for (final (index, node) in nodes.indexed)
+            Material(
+              color: index == active
+                  ? Theme.of(context).colorScheme.secondaryContainer
+                  : Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  FocusScope.of(context).unfocus();
+                  setState(() => _section = index);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  child: Text(node.key, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            ),
+        ],
+      );
+      return Flex(
+        direction: wide ? Axis.horizontal : Axis.vertical,
+        children: [
+          SizedBox(width: wide ? 164 : null, height: wide ? null : 42, child: menu),
+          Expanded(child: content),
+        ],
+      );
+    });
   }
 
   Iterable<DeployYamlNode> get _visibleCardNodes {
@@ -152,7 +193,12 @@ class _DeployYamlEditorState extends State<DeployYamlEditor> {
 
   void _saveYaml() {
     final yaml = _document.serialize();
-    widget.onSave(yaml);
+    try {
+      widget.onSave(yaml);
+    } on Exception catch (error) {
+      Get.snackbar(I18n.error.tr, '保存失败，修改仍保留在编辑器中。$error');
+      return;
+    }
     _savedContent = yaml;
     widget.controller?.onSave?.call();
     widget.controller?._notifyStateChanged();

@@ -50,6 +50,19 @@ class SystemSettingsCard extends StatelessWidget {
             ),
             right: const SystemTraySwitch(),
           ),
+        if (PlatformUtils.isWindows)
+          SettingItem(
+            left: Text(Get.locale?.languageCode == 'en'
+                ? 'Confirm before closing OASX'
+                : '关闭前端时确认'),
+            right: Obx(() {
+              final exit = Get.find<AppExitService>();
+              return Checkbox(
+                value: !exit.skipExitConfirmDialog.value,
+                onChanged: (value) => exit.updateSkipExitConfirmDialog(value != true),
+              );
+            }),
+          ),
         SettingItem(
           left: Row(
             children: [

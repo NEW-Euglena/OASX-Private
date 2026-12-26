@@ -5,6 +5,30 @@ import 'package:flutter_nb_net/flutter_net.dart';
 import 'package:get/get.dart' hide Response;
 import 'package:oasx/translation/i18n_content.dart';
 
+/// 下载失败也可能收到字节形式的 JSON。只展示提示字段，不回显校验输入。
+String apiErrorMessage(dynamic data) {
+  if (data is List<int>) {
+    data = utf8.decode(data, allowMalformed: true);
+  }
+  if (data is String) {
+    try {
+      data = jsonDecode(data);
+    } on FormatException {
+      // 纯文本错误保留原文。
+    }
+  }
+  if (data is Map) data = data['message'] ?? data['detail'] ?? data['error'];
+  if (data is List) {
+    data = data.whereType<Map>()
+        .map((item) => item['msg'] ?? item['message'])
+        .whereType<String>().take(3).join('；');
+  }
+  if (data is Map) data = data['message'] ?? data['msg'] ?? data['error'];
+  if (data is! String || data.trim().isEmpty) return I18n.networkUnknownError.tr;
+  final text = data.trim();
+  return text.length <= 500 ? text : '${text.substring(0, 500)}…';
+}
+
 class ApiInterceptor extends Interceptor {
   static const _startTimeKey = 'api_start_time';
   static const _maxLen = 200; // 限制控制台打印长度。
@@ -65,31 +89,10 @@ class ApiInterceptor extends Interceptor {
       handler.next(err);
       return;
     }
-    int code = err.response!.statusCode!;
-    dynamic data = err.response!.data;
-    if (data is Uint8List && err.requestOptions.path.startsWith('/logs/')) {
-      // 截图按字节接收，出错时后端返回的却是 JSON 或纯文本。
-      final body = utf8.decode(data, allowMalformed: true);
-      try {
-        data = jsonDecode(body);
-      } on FormatException {
-        data = _short(body);
-      }
-    }
-    String msg = I18n.networkUnknownError.tr;
-    if (data is Map) {
-      final message = data['message'];
-      final detail = data['detail'];
-      final value =
-          message ?? (detail is Map ? detail['message'] ?? detail : detail);
-      if (value != null && value.toString().trim().isNotEmpty) {
-        msg = value.toString();
-      }
-    } else if (data != null && data.toString().trim().isNotEmpty) {
-      msg = data.toString();
-    }
+    final code = err.response!.statusCode ?? 0;
+    final msg = apiErrorMessage(err.response!.data);
     // 日志失败由当前面板展示，游标过期会自行恢复，避免轮询时重复弹窗。
-    if (!err.requestOptions.path.startsWith('/logs/')) {
+    if (!err.requestOptions.uri.path.startsWith('/logs/')) {
       switch (code) {
         case 403:
           break;

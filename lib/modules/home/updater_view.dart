@@ -7,36 +7,68 @@ import 'package:oasx/api/api_client.dart';
 
 import 'package:oasx/translation/i18n_content.dart';
 
-class UpdaterView extends StatelessWidget {
-  const UpdaterView({Key? key}) : super(key: key);
+class UpdaterView extends StatefulWidget {
+  const UpdaterView({super.key, this.load, this.execute});
+  final Future<UpdateInfoModel> Function()? load;
+  final Future<void> Function()? execute;
+
+  @override
+  State<UpdaterView> createState() => _UpdaterViewState();
+}
+
+class _UpdaterViewState extends State<UpdaterView> {
+  late Future<UpdateInfoModel> request = _load();
+  bool updating = false;
+
+  Future<UpdateInfoModel> _load() =>
+      widget.load?.call() ?? ApiClient().getUpdateInfo();
+
+  Future<void> _execute() async {
+    if (updating) return;
+    setState(() => updating = true);
+    try {
+      if (widget.execute != null) {
+        await widget.execute!();
+      } else {
+        await ApiClient().getExecuteUpdate();
+      }
+    } catch (_) {
+      if (mounted) Get.snackbar(I18n.error.tr, I18n.updateCheckFailed.tr);
+    } finally {
+      if (mounted) setState(() => updating = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<UpdateInfoModel>(
-      future: ApiClient().getUpdateInfo(),
-      builder: (BuildContext context, AsyncSnapshot<UpdateInfoModel> snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const CircularProgressIndicator();
-        } else if (snapshot.hasError) {
-          return Text(
-            '${I18n.updateCheckFailed.tr}: ${snapshot.error}',
-          );
-        } else {
-          UpdateInfoModel data = snapshot.data!;
-          if (data.isUpdate == null ||
-              data.branch == null ||
-              data.currentCommit == null ||
-              data.latestCommit == null ||
-              data.commit == null) {
-            return Text(
-              I18n.updaterInfoUnavailable.tr,
-              style: Theme.of(context).textTheme.bodyMedium,
-            );
-          }
-          return SingleChildScrollView(
-            child: content(data, context).paddingAll(20),
+      future: request,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final data = snapshot.data;
+        if (data == null ||
+            data.isUpdate == null ||
+            data.branch == null ||
+            (data.currentCommit?.length ?? 0) < 4 ||
+            (data.latestCommit?.length ?? 0) < 4 ||
+            data.commit == null ||
+            data.commit!.any((row) => row.length < 4)) {
+          return Center(
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(I18n.updaterInfoUnavailable.tr),
+                TextButton.icon(
+                  onPressed: () => setState(() => request = _load()),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(I18n.retry.tr),
+                ),
+              ]),
+            ),
           );
         }
+        return SingleChildScrollView(child: content(data, context).paddingAll(20));
       },
     );
   }
@@ -62,10 +94,12 @@ class UpdaterView extends StatelessWidget {
         textAlign: TextAlign.center,
       ).constrained(height: 26),
       TextButton(
-        onPressed: () {
-          ApiClient().getExecuteUpdate();
-        },
-        child: Text(I18n.executeUpdate.tr),
+        key: const ValueKey('oas-update'),
+        onPressed: updating ? null : _execute,
+        child: updating
+            ? const SizedBox.square(
+                dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            : Text(I18n.executeUpdate.tr),
       ),
     ].toRow(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -115,7 +149,7 @@ class UpdaterView extends StatelessWidget {
   }
 
   String sha1(String data) {
-    return data.substring(0, 7);
+    return data.length <= 7 ? data : data.substring(0, 7);
   }
 
   TableRow genTableRow(
