@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:oasx/modules/home/controllers/analysis_controller.dart';
 import 'package:oasx/modules/home/models/script_analysis_models.dart';
+import 'package:oasx/modules/home/widgets/analysis_click_chart.dart';
 import 'package:oasx/modules/home/widgets/statistics_panel.dart';
 import 'package:oasx/translation/i18n_content.dart';
 
@@ -56,6 +57,11 @@ class _AnalysisBody extends StatelessWidget {
           _buildHeader(context),
           const SizedBox(height: 10),
           _buildSummaryCards(context),
+          const SizedBox(height: 12),
+          AnalysisClickChart(
+            operations: ops,
+            labels: {for (final run in this.day.runs) run.taskName: run.taskLabel},
+          ),
           const SizedBox(height: 12),
           _buildHeatCanvasCard(context, ops),
           const SizedBox(height: 12),

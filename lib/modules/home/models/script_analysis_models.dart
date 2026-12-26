@@ -29,6 +29,9 @@ class ScriptAnalysisOperation {
   final String taskName;
   final int runIndex;
 
+  bool get isRandomClick => !isSwipe &&
+      (name.toLowerCase().contains('random') || name.contains('随机'));
+
   static ScriptAnalysisOperation fromJson(Map<String, dynamic> json) {
     return ScriptAnalysisOperation(
       timeText: _readString(json['ts']),
@@ -42,6 +45,47 @@ class ScriptAnalysisOperation {
       taskName: _readString(json['task']),
       runIndex: _readInt(json['run_index']),
     );
+  }
+}
+
+/// 按日志中的本地时钟统计。回放偏移量以单次任务为起点，不代表当天时间。
+class ScriptClickSummary {
+  ScriptClickSummary(Iterable<ScriptAnalysisOperation> operations) {
+    final tasks = <String, ClickCount>{};
+    for (final op in operations) {
+      if (op.isSwipe) continue;
+      final marked = op.isRandomClick;
+      total++;
+      if (marked) random++;
+      (tasks[op.taskName] ??= ClickCount()).add(marked);
+      final separator = op.timeText.indexOf(':');
+      final hour = separator > 0
+          ? int.tryParse(op.timeText.substring(0, separator))
+          : null;
+      if (hour != null && hour >= 0 && hour < 24) {
+        periods[hour ~/ 4].add(marked);
+      }
+    }
+    ranking = tasks.entries.toList()
+      ..sort((a, b) {
+        final order = b.value.total.compareTo(a.value.total);
+        return order != 0 ? order : a.key.compareTo(b.key);
+      });
+  }
+
+  int total = 0;
+  int random = 0;
+  final periods = List.generate(6, (_) => ClickCount());
+  late final List<MapEntry<String, ClickCount>> ranking;
+}
+
+class ClickCount {
+  int total = 0;
+  int random = 0;
+
+  void add(bool marked) {
+    total++;
+    if (marked) random++;
   }
 }
 
