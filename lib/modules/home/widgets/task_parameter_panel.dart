@@ -103,7 +103,6 @@ class _TaskParameterPanelState extends State<TaskParameterPanel> {
                   onGroupDragEnded: widget.controller.clearConfigDrag,
                   onCancel: () async {
                     widget.controller.removeEditor(tab);
-                    await widget.controller.closeTaskParameters();
                   },
                 );
               },

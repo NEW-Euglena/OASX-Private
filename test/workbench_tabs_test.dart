@@ -9,6 +9,12 @@ import 'package:get/get.dart';
 import 'package:oasx/modules/home/controllers/dashboard_controller.dart';
 import 'package:oasx/modules/home/models/config_model.dart';
 import 'package:oasx/modules/home/widgets/workbench_tabs.dart';
+import 'package:oasx/modules/home/widgets/config_workbench.dart';
+import 'package:oasx/translation/i18n.dart';
+import 'package:oasx/api/sse_client.dart';
+import 'package:oasx/modules/home/widgets/log_center_panel.dart';
+import 'package:oasx/modules/log/log_browser_models.dart';
+import 'package:oasx/modules/log/script_log_browser_controller.dart';
 import 'package:oasx/service/script_service.dart';
 
 import 'workspace_state_test.dart' show Offline, Store, FakeSocket;
@@ -43,6 +49,163 @@ void main() {
   tearDown(Get.reset);
   void open(String task) =>
       ctl.openTaskParameters(task, source: HomeTaskParameterEntrySource.tasks);
+
+  testWidgets('完整工作台切换同名任务不串写，关闭时返回进入前的页面', (t) async {
+    t.view.physicalSize = const Size(1380, 780);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    ctl.setWorkbenchSidebarCollapsed(true);
+    Future<void> settle() async {
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump();
+    }
+
+    Future<WorkbenchEditor> seed(
+      String name,
+      HomeTaskParameterEntrySource source,
+    ) async {
+      ctl.setActiveScript(name);
+      ctl.openTaskParameters('Duel', source: source);
+      final tab = ctl.activeEditor!;
+      tab.loaded = tab.editor.loadGroups(
+        config: name,
+        task: 'Duel',
+        stagingMode: true,
+        initialGroups: {
+          'duel': [
+            {'name': 'ban_name', 'type': 'string', 'value': name},
+          ],
+        },
+      );
+      await tab.loaded;
+      return tab;
+    }
+
+    final a = await seed('实例甲', HomeTaskParameterEntrySource.overview);
+    final b = await seed('实例乙', HomeTaskParameterEntrySource.tasks);
+    ctl.activateEditor(a);
+    await t.pumpWidget(
+      GetMaterialApp(
+        translations: Messages(),
+        locale: const Locale('zh', 'CN'),
+        home: Scaffold(
+          body: ConfigWorkbench(
+            controller: ctl,
+            scriptService: Get.find<ScriptService>(),
+            loadingAddScript: false,
+            refreshingScripts: false,
+            onAddScriptTap: () {},
+            onRefreshScriptsTap: () {},
+          ),
+        ),
+      ),
+    );
+    await settle();
+    expect(t.takeException(), isNull);
+    final field = find.byType(EditableText).last;
+    await t.enterText(field, '仅在甲');
+    await t.tap(find.textContaining('实例乙 · ').first);
+    await settle();
+    expect(ctl.activeEditor, b);
+    expect(b.editor.findArgument('duel', 'ban_name')!.value, '实例乙');
+    await t.tap(find.textContaining('实例甲 · ').first);
+    await settle();
+    expect(t.widget<EditableText>(field).controller.text, '仅在甲');
+    await t.tap(find.byTooltip('关闭标签').first);
+    await settle();
+    await t.tap(find.text('放弃修改'));
+    await settle();
+    expect(ctl.activeWorkbenchTab.value, HomeWorkbenchTab.status);
+    expect(ctl.editorTabs.single, b);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('取消勾选当前实例时不在其他实例打开同名任务', () {
+    ctl.toggleScriptSelected('实例乙', true);
+    ctl.toggleScriptSelected('实例甲', true);
+    open('Duel');
+    ctl.toggleScriptSelected('实例甲', false);
+    expect(ctl.activeScriptName.value, '实例乙');
+    expect(ctl.activeTaskName.value, isEmpty);
+    expect(ctl.editorTabs.single.script, '实例甲');
+  });
+
+  test('再次打开同一任务时采用最近的入口', () {
+    open('Duel');
+    final first = ctl.activeEditor!;
+    ctl.openTaskParameters(
+      'Duel',
+      source: HomeTaskParameterEntrySource.overview,
+    );
+    open('Orochi');
+    ctl.activateEditor(first);
+    ctl.removeEditor(first);
+    expect(ctl.activeWorkbenchTab.value, HomeWorkbenchTab.status);
+  });
+
+  testWidgets('工作台固定日志只有一个视口，小窗和底部布局不串实例', (t) async {
+    t.view.physicalSize = const Size(1600, 840);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    ctl.pinnedLogScript.value = '实例甲';
+    ctl.setActiveScript('实例乙');
+    ctl.setLogsBelow(true);
+    ctl.setLogHeight(185);
+    final logs = Get.put(
+      ScriptLogBrowserController(scriptName: '实例甲'),
+      tag: '实例甲',
+      permanent: true,
+    );
+    logs.lines.add(
+      const ScriptLogLine(
+        fileName: 'demo.log',
+        lineNo: 1,
+        offset: 0,
+        byteLength: 5,
+        text: 'alpha',
+        lineTruncated: false,
+      ),
+    );
+    logs.streamClient = ApiSseClient(
+      url: Uri.parse('http://invalid.test'),
+      onEvent: (_) {},
+      onStateChanged: (_, __) {},
+    );
+    await t.pumpWidget(
+      GetMaterialApp(
+        translations: Messages(),
+        locale: const Locale('zh', 'CN'),
+        home: Scaffold(
+          body: ConfigWorkbench(
+            controller: ctl,
+            scriptService: Get.find<ScriptService>(),
+            loadingAddScript: false,
+            refreshingScripts: false,
+            onAddScriptTap: () {},
+            onRefreshScriptsTap: () {},
+          ),
+        ),
+      ),
+    );
+    for (final size in const [
+      Size(1600, 840),
+      Size(1160, 710),
+      Size(940, 580),
+      Size(1650, 840),
+    ]) {
+      t.view.physicalSize = size;
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      final panel = find.byType(LogCenterPanel, skipOffstage: false);
+      expect(panel, findsOneWidget);
+      expect(t.widget<LogCenterPanel>(panel).scriptName, '实例甲');
+      expect(ctl.activeScriptName.value, '实例乙');
+      expect(t.takeException(), isNull);
+    }
+    await t.pumpWidget(const SizedBox.shrink());
+  });
 
   test('跨实例同名任务各有草稿，重新打开不重复创建或串写', () async {
     open('Duel');

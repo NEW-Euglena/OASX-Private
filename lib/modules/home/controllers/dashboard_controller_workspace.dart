@@ -251,6 +251,7 @@ extension HomeDashboardWorkspaceX on HomeDashboardController {
       updated.remove(normalized);
       if (activeScriptName.value == normalized) {
         final next = updated.isEmpty ? '' : updated.first;
+        clearActiveTask();
         activeScriptName.value = next;
       }
     }
@@ -300,8 +301,11 @@ extension HomeDashboardWorkspaceX on HomeDashboardController {
     }
     final script = activeScriptName.value;
     if (script.isEmpty) return;
-    if (editorFor(script, normalized) == null) {
+    final existing = editorFor(script, normalized);
+    if (existing == null) {
       editorTabs.add(WorkbenchEditor(script, normalized, source));
+    } else {
+      existing.source = source;
     }
     _lastPrimaryWorkbenchTab.value = HomeWorkbenchTab.tasks;
     activeTaskName.value = normalized;

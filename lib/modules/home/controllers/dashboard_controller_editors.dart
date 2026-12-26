@@ -5,7 +5,7 @@ class WorkbenchEditor {
   WorkbenchEditor(this.script, this.task, this.source);
   final String script;
   final String task;
-  final HomeTaskParameterEntrySource source;
+  HomeTaskParameterEntrySource source;
   final editor = ArgsController();
   Future<void>? loaded;
   int revision = 0;
@@ -60,7 +60,7 @@ extension HomeDashboardEditors on HomeDashboardController {
         (tab.editor.hasDraftChanges && !discard)) {
       return false;
     }
-    if (activeEditor == tab) clearActiveTask();
+    if (activeEditor == tab) unawaited(closeTaskParameters());
     if (editorTabs.remove(tab)) tab.editor.dispose();
     return true;
   }
