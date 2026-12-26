@@ -25,6 +25,16 @@ class FakeSocket extends WebSocketService {
   }) async => client;
 }
 
+class _OfflineSchedule extends ArgsController {
+  final changes = <(String, String, String)>[];
+
+  @override
+  Future<bool> updateScriptTaskNextRun(String config, String task, String nextRun) async {
+    changes.add((config, task, nextRun));
+    return true;
+  }
+}
+
 class Store implements HomeDashboardStorage {
   final data = <String, dynamic>{};
   @override
@@ -119,6 +129,65 @@ void main() {
     await t.pump();
     expect(model.state.value, ScriptState.inactive);
   });
+  testWidgets('从真实总览行拖动改期，取消和排期过期不写入，确认只改当前实例', (t) async {
+    Get.put<WebSocketService>(FakeSocket());
+    final ss = Get.put<ScriptService>(Offline());
+    final model = ScriptModel('甲');
+    final today = DateUtils.dateOnly(DateTime.now());
+    String stamp(int delta) => '${DateTime(today.year, today.month, today.day + delta).toIso8601String().split('T').first} 13:24:35';
+    final row = TaskItemModel('甲', 'Duel', stamp(1));
+    model.waitingTaskList.add(row);
+    ss.scriptModelMap['甲'] = model;
+    ss.scriptModelMap['乙'] = ScriptModel('乙');
+    ss.scriptOrderList.addAll(['甲', '乙']);
+    final ctl = HomeDashboardController(storage: Store());
+    ctl.activeScriptName.value = '甲';
+    final args = _OfflineSchedule();
+    Get.put<ArgsController>(args);
+    await t.pumpWidget(GetMaterialApp(
+      translations: Messages(),
+      locale: const Locale('zh', 'CN'),
+      home: Scaffold(body: TaskStatusPanel(
+        controller: ctl,
+        scriptModel: model,
+        canQuickScheduleTask: (name) => ctl.canQuickScheduleTask(model, name),
+        onSetNextRun: (_, __) async => fail('不得进入联动改期路径'),
+        onQuickRun: (_) async {},
+        onQuickWait: (_) async {},
+        onEditTask: (_) async {},
+      )),
+    ));
+    await t.pumpAndSettle();
+    Future<void> drag() async {
+      final start = t.getCenter(find.text('Duel'.tr).first);
+      final end = t.getCenter(find.byKey(const ValueKey('schedule-day-2')));
+      final gesture = await t.startGesture(start);
+      await gesture.moveBy(const Offset(0, -27));
+      await t.pump();
+      await gesture.moveTo(end);
+      await t.pump();
+      await gesture.up();
+      await t.pumpAndSettle();
+      expect(find.textContaining('仅修改实例「甲」'), findsOneWidget);
+    }
+    await drag();
+    await t.tap(find.text('取消'));
+    await t.pumpAndSettle();
+    expect(args.changes, isEmpty);
+    await drag();
+    row.nextRun.value = stamp(3);
+    await t.pump();
+    await t.tap(find.text('确认改期'));
+    await t.pumpAndSettle();
+    expect(args.changes, isEmpty);
+    await drag();
+    await t.tap(find.text('确认改期'));
+    await t.pumpAndSettle();
+    expect(args.changes, [('甲', 'Duel', stamp(2))]);
+    await t.pumpWidget(const SizedBox.shrink());
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('停止后任务行状态', (t) async {
     Get.put(WebSocketService());
     final ss = Get.put<ScriptService>(Offline());

@@ -2,6 +2,7 @@
 part of i18n;
 
 final Map<String, String> _cn_global_game = {
+  'ocr_debug': 'OCR 调试',
   I18n.emergency: '突发检测',
   I18n.teamFlow: 'team_flow',
   I18n.friendInvitation: '当出现协作邀请时',

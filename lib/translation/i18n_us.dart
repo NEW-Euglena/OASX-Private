@@ -403,6 +403,11 @@ final Map<String, String> _us_restart = {
 };
 
 final Map<String, String> _us_global_game = {
+  'ocr_debug': 'OCR diagnostics',
+  'save_ocr_log': 'Save OCR images and results',
+  'ocr_log_max_mb': 'Per-instance size limit (MiB)',
+  'ocr_log_days': 'Retention (days)',
+  'wanted_soul_source': 'Bounty soul preset source',
   I18n.friendInvitationHelp: 'Accept all by default',
   'accept_invitation_complete_now_help':
       'To prevent cancellation by the other party due to two hours of inactivity, it is enabled by default',
