@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_nb_net/flutter_net.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart' hide Response, FormData, MultipartFile;
 import 'package:get_storage/get_storage.dart';
 import 'package:oasx/api/api_client.dart';
 import 'package:oasx/api/api_interceptor.dart';
@@ -14,6 +15,12 @@ import 'package:oasx/modules/log/log_browser_models.dart';
 import 'package:oasx/modules/log/models/error_log_ownership.dart';
 import 'package:oasx/modules/log/models/error_report.dart';
 import 'package:oasx/modules/log/script_log_browser_controller.dart';
+import 'package:oasx/modules/home/controllers/dashboard_controller.dart';
+import 'package:oasx/modules/home/models/config_model.dart';
+import 'package:oasx/service/script_service.dart';
+import 'package:oasx/service/websocket_service.dart';
+
+import 'workspace_state_test.dart' show FakeSocket, Offline, Store;
 
 // 捕获交给保存对话框的实际字节，并模拟用户取消选址，测试不写入用户目录。
 class _ReportPicker extends FilePicker {
@@ -120,6 +127,41 @@ void main() {
     dio.interceptors.add(_SilentInterceptor());
   });
   setUp(() => api.setAddress('http://oasx-log-test-${index++}.invalid'));
+
+  test('等待顺延逐个写入联动实例，跳过缺少任务的实例并保留失败结果', () async {
+    addTearDown(Get.reset);
+    Get.put<WebSocketService>(FakeSocket());
+    final scripts = Get.put<ScriptService>(Offline());
+    final ctl = HomeDashboardController(storage: Store());
+    ctl.toggleLinkMode();
+    for (final name in ['A', 'B', 'C', 'D']) {
+      scripts.scriptModelMap[name] = ScriptModel(name);
+      ctl.setScriptLinked(name, true);
+    }
+    final writes = <String>[];
+    adapter.respond = (request) {
+      final path = request.uri.path;
+      if (request.method == 'GET') {
+        return jsonResponse(path.startsWith('/C/') ? {} : {'enabled': true});
+      }
+      writes.add(path);
+      return jsonResponse(!path.startsWith('/B/'));
+    };
+    expect(await ctl.quickScheduleTask(
+      scriptName: 'A', taskName: 'Pets', runNow: false,
+    ), isFalse);
+    expect(writes, [
+      '/A/Pets/sync_next_run',
+      '/B/Pets/sync_next_run',
+      '/D/Pets/sync_next_run',
+    ]);
+    writes.clear();
+    ctl.toggleLinkMode();
+    expect(await ctl.quickScheduleTask(
+      scriptName: 'A', taskName: 'Pets', runNow: false,
+    ), isTrue);
+    expect(writes, ['/A/Pets/sync_next_run']);
+  });
 
   test(
     // 切换标签会请求列表并启动定时器，放在已隔离网络的用例中验证。
