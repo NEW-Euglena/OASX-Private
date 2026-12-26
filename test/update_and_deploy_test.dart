@@ -38,6 +38,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(loads, 2);
     final button = find.byKey(const ValueKey('oas-update'));
+    expect(tester.getCenter(button).dx, lessThan(800));
+    await tester.tap(button);
     await tester.tap(button);
     await tester.pump();
     expect(tester.widget<TextButton>(button).onPressed, isNull);

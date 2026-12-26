@@ -79,36 +79,37 @@ class _UpdaterViewState extends State<UpdaterView> {
   }
 
   Widget content(UpdateInfoModel data, BuildContext context) {
-    Widget title = <Widget>[
-      data.isUpdate!
-          ? const Icon(Icons.cloud_download)
-          : const Icon(Icons.cloud_off, color: Colors.green),
-      data.isUpdate!
-          ? Text(
-              I18n.findOasNewVersion.tr,
-              style: Theme.of(context).textTheme.titleMedium,
-            )
-          : Text(
-              I18n.oasLatestVersion.tr,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-      const SizedBox(width: 20),
-      Text(
-        '${I18n.currentBranch.tr}: ${data.branch}',
-        style: Theme.of(context).textTheme.titleMedium,
-        textAlign: TextAlign.center,
-      ).constrained(height: 26),
-      TextButton(
-        key: const ValueKey('oas-update'),
-        onPressed: updating ? null : _execute,
-        child: updating
-            ? const SizedBox.square(
-                dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-            : Text(I18n.executeUpdate.tr),
-      ),
-    ].toRow(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      separator: const SizedBox(width: 10),
+    final title = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      runSpacing: 6,
+      children: [
+        data.isUpdate!
+            ? const Icon(Icons.cloud_download)
+            : const Icon(Icons.cloud_off, color: Colors.green),
+        data.isUpdate!
+            ? Text(
+                I18n.findOasNewVersion.tr,
+                style: Theme.of(context).textTheme.titleMedium,
+              )
+            : Text(
+                I18n.oasLatestVersion.tr,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+        Text(
+          '${I18n.currentBranch.tr}: ${data.branch}',
+          style: Theme.of(context).textTheme.titleMedium,
+          textAlign: TextAlign.center,
+        ),
+        TextButton(
+          key: const ValueKey('oas-update'),
+          onPressed: updating ? null : _execute,
+          child: updating
+              ? const SizedBox.square(
+                  dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : Text(I18n.executeUpdate.tr),
+        ),
+      ],
     );
     Table differTable = Table(
       border: tableBorder,
@@ -120,10 +121,6 @@ class _UpdaterViewState extends State<UpdaterView> {
         genTableRow(data.currentCommit!, differ: true, localRepo: true),
         genTableRow(data.latestCommit!, differ: true),
       ],
-    );
-    Widget scrollableTitle = SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: title,
     );
     Widget scrollableDifferTable = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -140,7 +137,7 @@ class _UpdaterViewState extends State<UpdaterView> {
       child: submitHistory,
     );
     return <Widget>[
-      scrollableTitle,
+      title,
       scrollableDifferTable,
       Text(
         I18n.detailedSubmissionHistory.tr,
