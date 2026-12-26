@@ -1,6 +1,7 @@
 part of args;
 
 class ArgsController extends GetxController {
+  int _loadGeneration = 0;
   final groups = Rx<List<GroupsModel>>([]);
   final groupsName = Rx<List<String>>([]);
   final groupsData = Rx<Map<String, GroupsModel>>({});
@@ -44,7 +45,9 @@ class ArgsController extends GetxController {
     bool stagingMode = false,
     List<String> scopeScripts = const [],
     SaveArgumentCallback? saveArgumentOverride,
+    Map<String, dynamic>? initialGroups,
   }) async {
+    final generation = ++_loadGeneration;
     _loadedConfig = config;
     _loadedTask = task;
     updateScopeScripts(scopeScripts, config: config);
@@ -56,7 +59,8 @@ class ArgsController extends GetxController {
 
     final groupsMap = <String, GroupsModel>{};
     final names = <String>[];
-    final json = await ApiClient().getScriptTask(config, task);
+    final json = initialGroups ?? await ApiClient().getScriptTask(config, task);
+    if (generation != _loadGeneration) return;
     for (final entry in json.entries) {
       names.add(entry.key);
       final arguments = <ArgumentModel>[];
@@ -205,7 +209,8 @@ class ArgsController extends GetxController {
   }
 
   Future<bool> saveDraftChanges() async {
-    if (!isDraftMode.value || _loadedConfig.isEmpty || _loadedTask.isEmpty) {
+    final generation = _loadGeneration;
+    if (isSavingDraft.value || !isDraftMode.value || _loadedConfig.isEmpty || _loadedTask.isEmpty) {
       return false;
     }
     final errors = _collectValidationErrors();
@@ -233,6 +238,7 @@ class ArgsController extends GetxController {
         if (model == null) {
           continue;
         }
+        final pendingValue = model.value;
         var fieldSuccess = true;
         for (final config in targets) {
           final ret = await _persistArgument(
@@ -241,18 +247,30 @@ class ArgsController extends GetxController {
             group: field.group,
             argument: field.argument,
             type: model.type,
-            value: model.value,
+            value: pendingValue,
           );
+          if (generation != _loadGeneration) return false;
           fieldSuccess = ret && fieldSuccess;
         }
         allSuccess = fieldSuccess && allSuccess;
         if (fieldSuccess) {
-          _originalValues[key] = model.value;
-          savedKeys.add(key);
+          _originalValues[key] = pendingValue;
+          if (_isEqualValue(model.value, pendingValue)) {
+            savedKeys.add(key);
+          } else {
+            dirtyFieldKeys.add(key);
+            allSuccess = false;
+          }
         }
       }
       if (savedKeys.isNotEmpty) {
-        dirtyFieldKeys.removeAll(savedKeys);
+        for (final key in savedKeys) {
+          final field = _decodeFieldKey(key);
+          final latest = findArgument(field.group, field.argument);
+          if (_isEqualValue(latest?.value, _originalValues[key])) {
+            dirtyFieldKeys.remove(key);
+          }
+        }
       }
       dirtyFieldKeys.refresh();
       return allSuccess;
@@ -273,6 +291,7 @@ class ArgsController extends GetxController {
           ? null
           : I18n.argsInvalidTimeDelta.tr,
       'enum' => _validateEnum(model, current),
+      'multi_enum' => _validateMultiEnum(model, value),
       _ => null,
     };
   }
@@ -356,6 +375,16 @@ class ArgsController extends GetxController {
     return I18n.argsInvalidEnum.tr;
   }
 
+  String? _validateMultiEnum(ArgumentModel model, dynamic value) {
+    final options = model.enumEnum ?? const <String>[];
+    final selected = ArgumentModel.normalizeMultiEnumValue(value).toSet();
+    if (!selected.every(options.contains) ||
+        model.exclusiveGroups.any((group) => group.where(selected.contains).length > 1)) {
+      return I18n.argsInvalidEnum.tr;
+    }
+    return null;
+  }
+
   String? _validateInteger(ArgumentModel model, String value) {
     final parsed = int.tryParse(value);
     if (parsed == null) {
@@ -409,11 +438,34 @@ class GroupsModel {
 }
 
 class ArgumentModel {
+  final bool uiHidden;
+  final Map<String, dynamic>? uiText;
+  final dynamic uiGroupTitle;
+  final List<dynamic>? uiForm;
+  final Map<String, dynamic>? uiTaskList;
+  final List<List<String>> exclusiveGroups;
+  Map get localized =>
+      uiText?[Get.locale?.toString()] as Map? ?? uiText?['zh_CN'] as Map? ?? {};
+  String get descriptionText => uiText == null
+      ? (description?.tr ?? '')
+      : (localized['description']?.toString() ?? '');
+  String optionLabel(String option) {
+    if (title == 'custom_days' && type == 'multi_enum') {
+      final day = int.tryParse(option);
+      if (day != null && day >= 1 && day <= 7) return '周${'一二三四五六日'[day - 1]}';
+    }
+    return (localized['options'] as Map?)?[option]?.toString() ?? option.tr;
+  }
+  final String? displayTitle;
+  String get label => uiText == null
+      ? (title.tr != title ? title.tr : (displayTitle?.tr ?? title))
+      : (localized['title']?.toString() ?? displayTitle ?? title);
+  final Map<String, dynamic>? uiLayout;
   final String title;
   dynamic value;
   final String type;
   final String? description;
-  final String? displayTitle;
+  final bool uiDescriptionBelow;
   final List<String>? enumEnum;
   final dynamic minimum;
   final dynamic maximum;
@@ -425,22 +477,22 @@ class ArgumentModel {
     this.maximum,
     this.defaultValue,
     this.description, {
-    this.displayTitle,
     required this.title,
     required this.value,
     required this.type,
+    this.uiLayout,
+    this.displayTitle,
+    this.uiText,
+    this.uiGroupTitle,
+    this.uiForm,
+    this.uiTaskList,
+    this.exclusiveGroups = const [],
+    this.uiHidden = false,
+    this.uiDescriptionBelow = false,
   });
 
-  String get label {
-    final translated = title.tr;
-    if (translated != title || displayTitle?.isNotEmpty != true) {
-      return translated;
-    }
-    return displayTitle!.tr;
-  }
-
   String get helpText {
-    final original = description?.tr.trim() ?? '';
+    final original = descriptionText.trim();
     if (title != 'ban_name') return original;
     final hint = 'ban_name_help'.tr;
     if (hint == 'ban_name_help') return original;
@@ -453,17 +505,54 @@ class ArgumentModel {
       description == 'activity_switch_group_team_help';
 
   factory ArgumentModel.fromJson(Map<String, dynamic> json) {
+    final type = json['type'] as String;
     return ArgumentModel(
       List<String>.from(json['enumEnum']?.map((item) => item) ?? []),
       json['minimum'],
       json['maximum'],
-      json['defaultValue'],
-      json['description'],
+      json['defaultValue'] ?? json['default'],
+      json['description']?.toString(),
       title: json['name'] as String,
+      value: type == 'multi_enum'
+          ? normalizeMultiEnumValue(json['value'])
+          : json['value'],
+      type: type,
+      uiHidden: json['ui_hidden'] == true,
+      uiDescriptionBelow: json['ui_description_below'] == true,
       displayTitle: json['title'] as String?,
-      value: json['value'],
-      type: json['type'] as String,
+      uiText: json['ui_text'] is Map
+          ? Map<String, dynamic>.from(json['ui_text'])
+          : null,
+      uiGroupTitle: json['ui_group_title'],
+      uiForm: json['ui_form'] as List?,
+      uiTaskList: json['ui_task_list'] is Map
+          ? Map<String, dynamic>.from(json['ui_task_list'])
+          : null,
+      exclusiveGroups: (json['ui_exclusive_groups'] as List? ?? [])
+          .map((e) => List<String>.from(e))
+          .toList(),
+      uiLayout: json['ui_layout'] is Map
+          ? Map<String, dynamic>.from(json['ui_layout'])
+          : null,
     );
+  }
+
+  static List<String> normalizeMultiEnumValue(dynamic value) {
+    if (value is List) {
+      return value.map((item) => item.toString()).toList(growable: false);
+    }
+    if (value is String && value.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is List) {
+          return decoded.map((item) => item.toString()).toList(growable: false);
+        }
+      } on FormatException {
+        // 兼容旧版以逗号分隔的多选字符串。
+        return value.split(RegExp(r'[,，;；]')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      }
+    }
+    return const <String>[];
   }
 
   set setValue(dynamic newValue) => value = newValue;

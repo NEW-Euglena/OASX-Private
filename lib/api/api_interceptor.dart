@@ -9,6 +9,9 @@ class ApiInterceptor extends Interceptor {
   static const _startTimeKey = 'api_start_time';
   static const _maxLen = 200; // 限制控制台打印长度。
 
+  bool _isTaskList(RequestOptions request) => request.uri.pathSegments
+      .any((part) => part.toLowerCase().replaceAll('_', '').startsWith('customtask'));
+
   String _short(Object? data) {
     if (data == null) return 'null';
     if (data is Uint8List) return '${data.length} bytes';
@@ -23,6 +26,10 @@ class ApiInterceptor extends Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     options.extra[_startTimeKey] = DateTime.now().millisecondsSinceEpoch;
 
+    if (_isTaskList(options)) {
+      printInfo(info: '[${options.method}] 自定义任务');
+      return super.onRequest(options, handler);
+    }
     final method = options.method;
     final uri = options.uri.toString();
     final queryParams = options.queryParameters;
@@ -42,10 +49,11 @@ class ApiInterceptor extends Interceptor {
         ? DateTime.now().millisecondsSinceEpoch - start
         : null;
     final status = response.statusCode;
-    final uri = response.requestOptions.uri;
+    final privateTask = _isTaskList(response.requestOptions);
+    final uri = privateTask ? '自定义任务' : response.requestOptions.uri;
     printInfo(
       info:
-          '[$status]$uri | ${duration ?? '-'} ms | data=${_short(response.data)}',
+          '[$status]$uri | ${duration ?? '-'} ms | data=${privateTask ? "已隐藏" : _short(response.data)}',
     );
     response.data = {'code': status, 'error': '', 'data': response.data};
     handler.resolve(response);

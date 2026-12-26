@@ -1,5 +1,10 @@
 part of args;
 
+Widget _settingHint(ArgumentModel model, Widget child) {
+  final help = model.helpText;
+  return help.isEmpty ? child : Tooltip(message: help, child: child);
+}
+
 class ArgumentView extends StatefulWidget {
   const ArgumentView({
     required this.setArgument,
@@ -7,6 +12,9 @@ class ArgumentView extends StatefulWidget {
     required this.index,
     this.lockImmediateScheduling = false,
     this.showInlineHelp = true,
+    this.argsController,
+    this.label,
+    this.compact = false,
     Key? key,
     this.scriptName,
     this.taskName,
@@ -17,6 +25,9 @@ class ArgumentView extends StatefulWidget {
   final int index;
   final bool lockImmediateScheduling;
   final bool showInlineHelp;
+  final ArgsController? argsController;
+  final String? label;
+  final bool compact;
   final String? scriptName;
   final String? taskName;
 
@@ -31,12 +42,12 @@ class _ArgumentViewState extends State<ArgumentView> {
   late final FocusNode _focusNode;
 
   ArgumentModel get model {
-    final controller = Get.find<ArgsController>();
+    final controller = _argsController;
     final groupsModel = controller.groupsData.value[widget.getGroupName()];
     return groupsModel!.members[widget.index];
   }
 
-  ArgsController get _argsController => Get.find<ArgsController>();
+  ArgsController get _argsController => widget.argsController ?? Get.find<ArgsController>();
 
   bool get _isProtectedImmediateScheduleField {
     return widget.lockImmediateScheduling &&
@@ -69,6 +80,28 @@ class _ArgumentViewState extends State<ArgumentView> {
       final help = model.helpText;
       final title = _title(help);
       final form = _buildFormSection();
+      if (widget.compact) {
+        return _settingHint(
+          model,
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                Expanded(child: Text('${widget.label ?? model.label}：')),
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: constraints.maxWidth * .5,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: model.type == 'boolean'
+                        ? SizedBox(width: 28, child: form)
+                        : form,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       final field = landscape
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -106,7 +139,7 @@ class _ArgumentViewState extends State<ArgumentView> {
           children: [
             Flexible(
               child: SelectableText(
-                model.label,
+                widget.label ?? model.label,
                 style: theme.textTheme.bodyMedium,
               ),
             ),
@@ -173,7 +206,7 @@ class _ArgumentViewState extends State<ArgumentView> {
                 (e) => DropdownMenuItem(
                   value: e.toString(),
                   child: Text(
-                    e.toString().tr,
+                    model.optionLabel(e.toString()),
                     style: Theme.of(context).textTheme.bodyLarge,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -186,7 +219,7 @@ class _ArgumentViewState extends State<ArgumentView> {
                 (e) => Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    e.toString().tr,
+                    model.optionLabel(e.toString()),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyLarge,
@@ -196,6 +229,15 @@ class _ArgumentViewState extends State<ArgumentView> {
               .toList(),
           onChanged: isLocked ? null : onEnumChanged,
         ),
+      'multi_enum' => MultiEnumDropdown(
+        exclusiveGroups: model.exclusiveGroups,
+        labelBuilder: model.optionLabel,
+        value: ArgumentModel.normalizeMultiEnumValue(model.value),
+        options: model.enumEnum ?? const <String>[],
+        errorText: errorText,
+        enabled: !isLocked,
+        onChanged: onMultiEnumChanged,
+      ),
       'date_time' => _buildPicker(
           DateTimePicker(value: model.value, onChange: onDateTimeChanged),
           errorText,

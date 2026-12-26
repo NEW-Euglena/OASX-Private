@@ -27,6 +27,10 @@ part 'widgets/time_delta_picker.dart';
 part 'widgets/time_picker.dart';
 part 'widgets/argument_view.dart';
 part 'widgets/argument_view_actions.dart';
+part 'widgets/multi_enum_dropdown.dart';
+part 'widgets/api_form_settings.dart';
+part 'widgets/api_settings_groups.dart';
+part 'widgets/api_task_list.dart';
 part 'controllers/args_controller.dart';
 
 typedef SetArgumentCallback = void Function(
@@ -47,6 +51,17 @@ typedef SaveArgumentCallback = Future<bool> Function(
   dynamic value,
 );
 
+String settingsText(dynamic value) {
+  if (value is Map) {
+    return (value[Get.locale?.toString()] ??
+            value['zh_CN'] ??
+            value.values.firstOrNull ??
+            '')
+        .toString();
+  }
+  return value?.toString() ?? '';
+}
+
 class Args extends StatelessWidget {
   const Args({
     Key? key,
@@ -61,6 +76,7 @@ class Args extends StatelessWidget {
     this.onGroupDragEnded,
     this.setArgumentOverride,
     this.onCancel,
+    this.argsController,
   }) : super(key: key);
 
   final String? scriptName;
@@ -74,61 +90,137 @@ class Args extends StatelessWidget {
   final VoidCallback? onGroupDragEnded;
   final SetArgumentCallback? setArgumentOverride;
   final Future<void> Function()? onCancel;
+  final ArgsController? argsController;
+
+  ArgsController get _controller =>
+      argsController ?? Get.find<ArgsController>();
 
   @override
   Widget build(BuildContext context) {
-    return GetX<ArgsController>(builder: (controller) {
-      final selectedScript =
-          (scriptName ?? Get.parameters['script'] ?? '').trim();
+    return Obx(() {
+      final controller = _controller;
+      final selectedScript = (scriptName ?? Get.parameters['script'] ?? '')
+          .trim();
       final selectedTask = (taskName ?? Get.parameters['task'] ?? '').trim();
-      final groupNames = controller.groupsName.value;
+      final groupNames = controller.groupsName.value
+          .where(
+            (name) =>
+                controller.groupsData.value[name]?.members
+                    .cast<ArgumentModel>()
+                    .any((field) => !field.uiHidden) ??
+                false,
+          )
+          .toList();
+      final taskLists = <String, Map<String, dynamic>>{};
+      for (final name in groupNames) {
+        for (final model
+            in controller.groupsData.value[name]!.members
+                .cast<ArgumentModel>()) {
+          final data = model.uiTaskList;
+          if (data != null) {
+            taskLists[name] = model.value is Map
+                ? Map<String, dynamic>.from(model.value)
+                : data;
+          }
+        }
+      }
+      Map<String, dynamic>? layout;
+      for (final group in controller.groupsData.value.values) {
+        for (final argument in group.members.cast<ArgumentModel>()) {
+          if (argument.value == true &&
+              argument.uiLayout?['version'] == 1 &&
+              argument.uiLayout?['sections'] is List) {
+            layout = argument.uiLayout;
+          }
+        }
+      }
       final content = LayoutBuilder(
         builder: (context, constraints) {
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
             child: ConstrainedBox(
               constraints: BoxConstraints(minWidth: constraints.maxWidth),
-              child: ExpansionTileGroup(
-                spaceBetweenItem: 10,
-                children: groupNames
-                    .map(
-                      (name) => ExpansionTileItem(
-                        key: ValueKey<String>(
-                          'args-group-$selectedScript-$selectedTask-$name',
-                        ),
-                        initiallyExpanded: true,
-                        isHasTopBorder: false,
-                        isHasBottomBorder: false,
-                        backgroundColor: _groupBackgroundColor(
-                          context,
-                          selectedScript,
-                          selectedTask,
-                          name,
-                        ),
-                        borderRadius:
-                            const BorderRadius.all(Radius.circular(10)),
-                        title: <Widget>[
-                          if (groupDraggable)
-                            _buildGroupDragHandle(
-                              context,
-                              selectedScript,
-                              selectedTask,
-                              name,
-                            ),
-                          Text(name.tr),
-                        ].toRow(
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                        ),
-                        children: _children(
-                          groupName: name,
-                          selectedScript: selectedScript,
-                          selectedTask: selectedTask,
-                        ),
-                      ),
+              child: layout != null
+                  ? ApiSettingsGroups(
+                      args: this,
+                      script: selectedScript,
+                      task: selectedTask,
+                      groupNames: groupNames,
+                      layout: layout,
                     )
-                    .toList(),
-              ),
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 保持各输入框的键稳定，避免输入法组合文字因重建而中断。
+                        Column(
+                          spacing: 10,
+                          children: groupNames
+                              .where((name) => !taskLists.containsKey(name))
+                              .map(
+                                (name) => ExpansionTileItem(
+                                  key: ValueKey<String>(
+                                    'args-group-$selectedScript-$selectedTask-$name',
+                                  ),
+                                  initiallyExpanded: true,
+                                  isHasTopBorder: false,
+                                  isHasBottomBorder: false,
+                                  backgroundColor: _groupBackgroundColor(
+                                    context,
+                                    selectedScript,
+                                    selectedTask,
+                                    name,
+                                  ),
+                                  borderRadius: const BorderRadius.all(
+                                    Radius.circular(10),
+                                  ),
+                                  title:
+                                      <Widget>[
+                                        if (groupDraggable)
+                                          _buildGroupDragHandle(
+                                            context,
+                                            selectedScript,
+                                            selectedTask,
+                                            name,
+                                          ),
+                                        Text(_groupTitle(name)),
+                                      ].toRow(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                      ),
+                                  children: _children(
+                                    groupName: name,
+                                    selectedScript: selectedScript,
+                                    selectedTask: selectedTask,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                        for (final entry in taskLists.entries)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: ApiTaskList(
+                              key: ValueKey(
+                                '$selectedScript-$selectedTask-${entry.key}',
+                              ),
+                              title: _groupTitle(entry.key),
+                              script: selectedScript,
+                              task: selectedTask,
+                              data: entry.value,
+                              onChanged: !controller.isDraftMode.value ? null : (data) {
+                                controller.stageArgumentChange(
+                                  entry.key,
+                                  'task_list',
+                                  data,
+                                  'task_list',
+                                );
+                                controller.groupsData.refresh();
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
             ),
           );
         },
@@ -140,6 +232,7 @@ class Args extends StatelessWidget {
         children: [
           Expanded(child: content),
           ArgsDraftBar(
+            editor: _controller,
             scriptName: selectedScript,
             taskName: selectedTask,
             onCancel: onCancel,
@@ -149,24 +242,53 @@ class Args extends StatelessWidget {
     });
   }
 
+  String _groupTitle(String name) {
+    final group = _controller.groupsData.value[name];
+    final title = group?.members
+        .cast<ArgumentModel>()
+        .map((m) => m.uiGroupTitle)
+        .where((v) => v != null)
+        .firstOrNull;
+    return title == null ? name.tr : settingsText(title);
+  }
+
   List<Widget> _children({
     required String groupName,
     required String selectedScript,
     required String selectedTask,
   }) {
-    final controller = Get.find<ArgsController>();
+    final controller = _controller;
     final setArgument = setArgumentOverride ?? controller.setArgument;
     final groupsModel = controller.groupsData.value[groupName]!;
+    final form = groupsModel.members
+        .cast<ArgumentModel>()
+        .map((m) => m.uiForm)
+        .whereType<List<dynamic>>()
+        .firstOrNull;
+    if (form != null) {
+      return [
+        ApiFormSettings(
+          script: selectedScript,
+          task: selectedTask,
+          group: groupsModel,
+          onChanged: setArgument,
+          form: form,
+          argsController: controller,
+        ),
+      ];
+    }
     final result = <Widget>[const Divider()];
     // 同一组的御魂预设共用说明，每个参数仍能单独查看。
     final soulHelp = <String>{};
     for (int i = 0; i < groupsModel.members.length; i++) {
       final member = groupsModel.members[i] as ArgumentModel;
+      if (member.uiHidden) continue;
       if (member.isSoulPreset && member.helpText.isNotEmpty) {
         soulHelp.add(member.helpText);
       }
       result.add(
         ArgumentView(
+          argsController: controller,
           showInlineHelp: !member.isSoulPreset,
           key: ValueKey<String>(
             'args-$selectedScript-$selectedTask-$groupName-${member.title}',
@@ -231,7 +353,9 @@ class Args extends StatelessWidget {
 }
 
 class ArgsDraftBar extends StatelessWidget {
+  final ArgsController? editor;
   const ArgsDraftBar({
+    this.editor,
     super.key,
     required this.scriptName,
     required this.taskName,
@@ -245,7 +369,7 @@ class ArgsDraftBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      final controller = Get.find<ArgsController>();
+      final controller = editor ?? Get.find<ArgsController>();
       final dirtyCount = controller.dirtyFieldKeys.length;
       final scopeCount = controller.scopeScriptCount.value;
       final pendingCount = dirtyCount * scopeCount;
@@ -268,7 +392,7 @@ class ArgsDraftBar extends StatelessWidget {
               ),
             ),
             TextButton(
-              onPressed: () async {
+              onPressed: controller.isSavingDraft.value ? null : () async {
                 await controller.discardDraftChanges();
                 await onCancel?.call();
               },

@@ -2,8 +2,6 @@
 part of args;
 
 extension _ArgumentViewActions on _ArgumentViewState {
-  ArgsController get _argsController => Get.find<ArgsController>();
-
   bool get _isDraftMode => _argsController.isDraftMode.value;
 
   void onCheckboxChanged(bool? value) {
@@ -24,6 +22,10 @@ extension _ArgumentViewActions on _ArgumentViewState {
 
   void onEnumChanged(String? value) {
     _applyValue(value ?? '', 'enum', useSetState: true);
+  }
+
+  void onMultiEnumChanged(List<String> value) {
+    _applyValue(value, 'multi_enum', useSetState: true);
   }
 
   void onDateTimeChanged(String? value) {
@@ -60,6 +62,7 @@ extension _ArgumentViewActions on _ArgumentViewState {
         value,
         type,
       );
+      if (model.uiLayout != null) _argsController.groupsData.refresh();
       return;
     }
     if (useSetState) {
@@ -69,6 +72,7 @@ extension _ArgumentViewActions on _ArgumentViewState {
     } else {
       model.value = value;
     }
+    if (model.uiLayout != null) _argsController.groupsData.refresh();
     widget.setArgument(
       widget.scriptName,
       widget.taskName,

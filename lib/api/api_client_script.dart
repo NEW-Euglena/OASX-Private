@@ -1,12 +1,47 @@
 part of 'api_client.dart';
 
 extension ApiClientScriptX on ApiClient {
+  Future<Map<String, dynamic>> previewTaskEntry(
+    String script,
+    Map<String, dynamic> entry,
+  ) async {
+    final res = await request(
+      () => post(
+        '/${Uri.encodeComponent(script)}/CustomTask/entry-args',
+        data: entry,
+      ),
+    );
+    if (res.code == 404) {
+      throw StateError('后端尚未加载自定义任务新接口，请重启后端服务后重试');
+    }
+    if (!res.isSuccess || res.data is! Map) {
+      throw StateError(res.error ?? '任务配置读取失败');
+    }
+    return Map<String, dynamic>.from(res.data);
+  }
+
+  Future<Map<String, dynamic>?> changeTaskList(
+    String script,
+    String task,
+    Map<String, dynamic> change,
+  ) async {
+    final res = await request(
+      () => post(
+        '/${Uri.encodeComponent(script)}/${Uri.encodeComponent(task)}/list',
+        data: change,
+      ),
+    );
+    return res.isSuccess && res.data is Map
+        ? Map<String, dynamic>.from(res.data)
+        : null;
+  }
+
   /// Loads the full argument model for one task.
   Future<Map<String, dynamic>> getScriptTask(
     String scriptName,
     String taskName,
   ) async {
-    final res = await request(() => get('/$scriptName/$taskName/args'));
+    final res = await request(() => get('/$scriptName/$taskName/args', queryParameters: {'enhanced': true}));
     return res.data ?? {};
   }
 
@@ -19,10 +54,17 @@ extension ApiClientScriptX on ApiClient {
     String type,
     dynamic value,
   ) async {
+    if (type == 'task_list') {
+      final result = await request(
+        () => put('/${Uri.encodeComponent(scriptName)}/CustomTask/list',
+            data: {'entries': value['entries']}),
+      );
+      return result.isSuccess && result.data == true;
+    }
     final res = await request(
       () => put(
         '/$scriptName/$taskName/$groupName/$argumentName/value',
-        queryParameters: {'types': type, 'value': value},
+        queryParameters: {'types': type, 'value': type == 'multi_enum' ? jsonEncode(value) : value},
       ),
     );
     return res.isSuccess && res.data == true;
