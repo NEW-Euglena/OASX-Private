@@ -212,6 +212,12 @@ jobs:
             $tag = $env:GITHUB_REF_NAME
           }
           $release = 'build/windows/x64/runner/Release'
+          $packages = 'build/windows/x64/packages'
+          $licenses = New-Item -ItemType Directory -Path "$release/licenses" -Force
+          Copy-Item -LiteralPath LICENSE -Destination $release
+          Copy-Item -LiteralPath "$packages/Microsoft.Web.WebView2/LICENSE.txt" -Destination "$licenses/WebView2.txt"
+          Copy-Item -LiteralPath "$packages/Microsoft.Windows.ImplementationLibrary/LICENSE" -Destination "$licenses/WIL.txt"
+          Copy-Item -LiteralPath "$packages/Microsoft.Windows.ImplementationLibrary/ThirdPartyNotices.txt" -Destination "$licenses/WIL-ThirdPartyNotices.txt"
           $exe = (Get-Item -LiteralPath "$release/oasx.exe").VersionInfo
           if ("v$($exe.FileMajorPart).$($exe.FileMinorPart).$($exe.FileBuildPart)" -ne ($tag -split '[-+]')[0] -or $exe.FilePrivatePart -ne [int]$build) {
             throw 'Windows 版本资源与 pubspec.yaml 不一致'
@@ -220,7 +226,14 @@ jobs:
           [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $release).Path, (Join-Path $PWD $asset))
           $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $PWD $asset))
           try {
-            foreach ($file in 'oasx.exe','flutter_windows.dll','webview_windows_plugin.dll','data/app.so','data/icudtl.dat','data/flutter_assets/AssetManifest.bin') {
+            $files = @(
+              'oasx.exe','flutter_windows.dll','data/app.so','data/icudtl.dat','data/flutter_assets/AssetManifest.bin',
+              'webview_windows_plugin.dll','super_native_extensions.dll','super_native_extensions_plugin.dll',
+              'connectivity_plus_plugin.dll','irondash_engine_context_plugin.dll','screen_retriever_windows_plugin.dll',
+              'system_tray_plugin.dll','url_launcher_windows_plugin.dll','window_manager_plugin.dll',
+              'LICENSE','licenses/WebView2.txt','licenses/WIL.txt','licenses/WIL-ThirdPartyNotices.txt'
+            )
+            foreach ($file in $files) {
               if (!$zip.GetEntry($file).Length) { throw "压缩包缺少 $file" }
             }
           } finally {
