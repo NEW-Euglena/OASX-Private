@@ -15,6 +15,7 @@ class ScriptErrorLogRenderPayload {
   const ScriptErrorLogRenderPayload({
     required this.lines,
     required this.maxWidthScore,
+    required this.summary,
   });
 
   /// Prepared log lines.
@@ -22,13 +23,22 @@ class ScriptErrorLogRenderPayload {
 
   /// Widest line width score.
   final int maxWidthScore;
+  final ErrorLogSummary summary;
 }
 
 /// Parses raw error log text into virtual-rendering payload.
-ScriptErrorLogRenderPayload parseScriptErrorLogPayload(String content) {
+ScriptErrorLogRenderPayload parseScriptErrorLogPayload(
+  String content, {
+  bool truncated = false,
+  bool hasTail = false,
+}) {
   final normalized = _trimErrorLogTrailingBreaks(content);
   if (normalized.isEmpty) {
-    return const ScriptErrorLogRenderPayload(lines: <String>[], maxWidthScore: 0);
+    return const ScriptErrorLogRenderPayload(
+      lines: <String>[],
+      maxWidthScore: 0,
+      summary: ErrorLogSummary('未知任务', '未知错误'),
+    );
   }
   final lines = const LineSplitter().convert(normalized);
   var maxWidthScore = 0;
@@ -41,6 +51,11 @@ ScriptErrorLogRenderPayload parseScriptErrorLogPayload(String content) {
   return ScriptErrorLogRenderPayload(
     lines: lines,
     maxWidthScore: maxWidthScore,
+    summary: ErrorLogSummary.fromLines(
+      lines,
+      truncated: truncated,
+      hasTail: hasTail,
+    ),
   );
 }
 

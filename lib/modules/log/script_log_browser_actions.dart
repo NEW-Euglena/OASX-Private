@@ -135,7 +135,9 @@ extension ScriptLogBrowserActionsX on ScriptLogBrowserController {
   String get infoLogText => lines.map((line) => line.text).join('\n');
 
   /// Returns the current error-detail log payload with preserved line breaks.
-  String get selectedErrorLogText => selectedErrorLogLines.join('\n');
+  String get selectedErrorLogText =>
+      selectedErrorDetail.value?.log.content ??
+      selectedErrorLogLines.join('\n');
 
   /// Copies the current visible log payload.
   void copyCurrentView() {

@@ -9,8 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:oasx/api/api_client.dart';
+import 'package:oasx/api/log_api_response.dart';
 import 'package:oasx/api/sse_client.dart';
 import 'package:oasx/modules/log/log_browser_models.dart';
+import 'package:oasx/modules/log/models/error_report.dart';
 import 'package:oasx/translation/i18n_content.dart';
 import 'package:oasx/utils/browser_download_io.dart'
     if (dart.library.html) 'package:oasx/utils/browser_download_web.dart';
@@ -81,6 +83,11 @@ class ScriptLogBrowserController extends GetxController {
 
   /// Selected error detail.
   final selectedErrorDetail = Rxn<ScriptErrorLogDetail>();
+
+  final selectedErrorSummary = Rxn<ErrorLogSummary>();
+  final _errorSummaries = <String, Future<ErrorLogSummary>>{};
+  final includeErrorTaskSettings = false.obs;
+  final exportingErrorReport = false.obs;
 
   /// Prepared error detail log lines for virtual rendering.
   final selectedErrorLogLines = <String>[].obs;

@@ -30,13 +30,23 @@ class LogCenterInfoView extends StatelessWidget {
         return const Center(child: CircularProgressIndicator());
       }
       if (controller.infoError.value.isNotEmpty && controller.lines.isEmpty) {
-        return _buildMessage(context, controller.infoError.value);
+        return Center(
+          child: _LogRequestError(
+            controller.infoError.value,
+            controller.refreshLatest,
+          ),
+        );
       }
       if (controller.lines.isEmpty) {
         return _buildMessage(context, I18n.homeNoLog.tr);
       }
       return Column(
         children: [
+          if (controller.infoError.value.isNotEmpty)
+            _LogRequestError(
+              controller.infoError.value,
+              controller.refreshLatest,
+            ),
           if (controller.olderLoading.value)
             const LinearProgressIndicator(minHeight: 2),
           Expanded(child: _buildList(context, controller.wrapLines.value)),

@@ -3,6 +3,7 @@ part of 'script_log_browser_controller.dart';
 extension ScriptLogBrowserErrorDetailRenderX on ScriptLogBrowserController {
   /// Clears the current selected error render state.
   void resetSelectedErrorRenderState() {
+    selectedErrorSummary.value = null;
     selectedErrorLogLines.clear();
     selectedErrorLogMaxWidthScore.value = 0;
     errorLogPreparing.value = false;
@@ -38,11 +39,16 @@ extension ScriptLogBrowserErrorDetailRenderX on ScriptLogBrowserController {
   }) async {
     try {
       final payload = await _runErrorLogParser(
-        () => parseScriptErrorLogPayload(detail.log.content),
+        () => parseScriptErrorLogPayload(
+          detail.log.content,
+          truncated: detail.log.truncated,
+          hasTail: detail.log.hasTail,
+        ),
       );
       if (!isSelectedErrorRenderActive(detail.id, renderToken)) {
         return;
       }
+      selectedErrorSummary.value = payload.summary;
       final lines = payload.lines;
       final initialCount = lines.length < _errorLogInitialBatchSize
           ? lines.length

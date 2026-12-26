@@ -43,23 +43,20 @@ extension _LogCenterErrorDetailLogSectionX on LogCenterErrorDetailView {
 
   /// Builds the wrapped vertical log sliver.
   Widget _buildWrappedLogSliver(BuildContext context, List<String> lines) {
-    return SliverToBoxAdapter(
-      child: GestureDetector(
+    // 大日志只构建视口附近的行，保留长按复制全文。
+    return SliverList.builder(
+      itemCount: lines.length,
+      itemBuilder: (context, index) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onLongPress: () => _openCopyDialog(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: lines.map((line) {
-            return Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: LogCenterLogText(
-                line: line,
-                maxLines: null,
-                overflow: TextOverflow.clip,
-                softWrap: true,
-              ),
-            );
-          }).toList(),
+        child: Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: LogCenterLogText(
+            line: lines[index],
+            maxLines: null,
+            overflow: TextOverflow.clip,
+            softWrap: true,
+          ),
         ),
       ),
     );

@@ -4,6 +4,145 @@ part of 'script_log_browser_controller.dart';
 const Duration _errorListRefreshInterval = Duration(seconds: 5);
 
 extension ScriptLogBrowserErrorsX on ScriptLogBrowserController {
+  /// 可见行只读取首尾摘要，失败的请求允许下次刷新重试。
+  Future<ErrorLogSummary> errorSummary(ScriptErrorLogItem item) {
+    final key = '${ApiClient().address}|${item.id}|${item.logSize}';
+    if (_errorSummaries.length >= 256 && !_errorSummaries.containsKey(key)) {
+      _errorSummaries.remove(_errorSummaries.keys.first);
+    }
+    return _errorSummaries.putIfAbsent(key, () async {
+      try {
+        final detail = await ApiClient().getScriptErrorLogDetail(
+          item.id,
+          logLimitBytes: 65536,
+          preview: true,
+        );
+        return ErrorLogSummary.parse(
+          detail.log.content,
+          truncated: detail.log.truncated,
+          hasTail: detail.log.hasTail,
+          includeActions: false,
+        );
+      } catch (error) {
+        _errorSummaries.remove(key);
+        return ErrorLogSummary('任务信息读取失败', error.toString());
+      }
+    });
+  }
+
+  /// 只有用户主动导出时才获取原图和可选的脱敏配置。
+  Future<void> exportErrorReport() async {
+    final selected = selectedErrorDetail.value;
+    if (selected == null || exportingErrorReport.value) return;
+    final backend = ApiClient().address;
+    final token = _errorDetailRenderToken;
+    bool current() =>
+        backend == ApiClient().address &&
+        isSelectedErrorRenderActive(selected.id, token);
+    var detail = selected;
+    final attachSettings = includeErrorTaskSettings.value;
+    exportingErrorReport.value = true;
+    try {
+      var parsed = selectedErrorSummary.value;
+      if (detail.log.truncated && detail.log.hasTail) {
+        final loaded = await ApiClient().getScriptErrorLogDetail(
+          detail.id,
+          forExport: true,
+        );
+        if (!current()) return;
+        detail = loaded.withScriptName(detail.scriptName);
+        parsed = null;
+      }
+      final snapshot = detail;
+      final summary =
+          parsed ??
+          await _runErrorLogParser<ErrorLogSummary>(
+            () => ErrorLogSummary.parse(
+              snapshot.log.content,
+              truncated: snapshot.log.truncated,
+              hasTail: snapshot.log.hasTail,
+            ),
+          );
+      if (!current()) return;
+      final settings = attachSettings
+          ? await loadErrorTaskSettings(
+              detail,
+              summary: summary,
+              load: (config, task) async {
+                final exported = await ApiClient().exportTaskJson(
+                  configName: config,
+                  taskName: task,
+                );
+                final payload = jsonDecode(utf8.decode(exported.bytes));
+                if (payload is! Map ||
+                    payload.length != 1 ||
+                    payload.values.single is! Map) {
+                  return const ErrorTaskSettings({});
+                }
+                if (!current()) return const ErrorTaskSettings({});
+                Map<String, dynamic> schema = {};
+                try {
+                  schema = await ApiClient().getScriptTask(config, task);
+                } catch (_) {
+                  // 标签加载失败时仍可导出脱敏值。
+                }
+                return ErrorTaskSettings(
+                  Map<String, dynamic>.from(payload.values.single as Map),
+                  schema: schema,
+                );
+              },
+            )
+          : const ErrorTaskSettings({});
+      final images = <ScriptErrorImageBytes>[];
+      for (final image in detail.images) {
+        if (!current()) return;
+        images.add(
+          await ApiClient().getScriptErrorImage(detail.id, image.name),
+        );
+      }
+      if (!current()) return;
+      final bytes = Uint8List.fromList(
+        utf8.encode(
+          buildErrorMarkdown(
+            detail,
+            images,
+            parsed: summary,
+            includeTaskSettings: attachSettings,
+            taskSettings: settings,
+            translate: (text) => text.tr,
+          ),
+        ),
+      );
+      final name = 'oasx-error-${detail.timestampMs}.md';
+      if (kIsWeb) {
+        await downloadBytesToBrowser(
+          bytes,
+          name,
+          mimeType: 'text/markdown;charset=utf-8',
+        );
+      } else {
+        final path = await FilePicker.platform.saveFile(
+          fileName: name,
+          type: FileType.custom,
+          allowedExtensions: const ['md'],
+          bytes: bytes,
+        );
+        if (path == null || path.trim().isEmpty) return;
+        if (!_isMobileTargetPlatform()) await saveBytesToPath(path, bytes);
+      }
+      Get.snackbar(
+        '错误报告',
+        detail.log.truncated
+            ? '已保存部分日志，后端未提供完整内容'
+            : '已保存 Markdown 报告，包含 ${images.length} 张截图',
+      );
+    } catch (error) {
+      if (current()) Get.snackbar('导出失败', error.toString());
+    } finally {
+      exportingErrorReport.value = false;
+    }
+  }
+
   /// Loads one page of error logs for the current script.
   Future<void> loadErrorList({bool reset = false}) async {
     if (errorListLoading.value && !reset) {
@@ -40,7 +179,7 @@ extension ScriptLogBrowserErrorsX on ScriptLogBrowserController {
         errorDetailVisible.value = false;
       }
     } catch (error) {
-      if (isErrorListLoadActive(requestId)) {
+      if (isErrorListLoadActive(requestId) && !errorDetailVisible.value) {
         errorMessage.value = error.toString();
       }
     } finally {
@@ -72,7 +211,7 @@ extension ScriptLogBrowserErrorsX on ScriptLogBrowserController {
     if (activeTab.value != ScriptLogBrowserTab.error) {
       return;
     }
-    if (errorDetailVisible.value) {
+    if (errorDetailVisible.value || errorListLoading.value) {
       return;
     }
     unawaited(loadErrorList(reset: true));
@@ -94,6 +233,10 @@ extension ScriptLogBrowserErrorsX on ScriptLogBrowserController {
     final requestId = revision;
     final renderToken = ++_errorDetailRenderToken;
     _errorDetailRequestId = requestId;
+    bool current() =>
+        isErrorDetailLoadActive(requestId) &&
+        isSelectedErrorRenderActive(normalized, renderToken);
+    includeErrorTaskSettings.value = false;
     selectedErrorId.value = normalized;
     selectedErrorTitle.value = selectedItem == null
         ? ''
@@ -105,25 +248,28 @@ extension ScriptLogBrowserErrorsX on ScriptLogBrowserController {
     errorMessage.value = '';
     resetErrorDetailViewport?.call();
     try {
-      final detail = await ApiClient().getScriptErrorLogDetail(normalized);
-      if (!isErrorDetailLoadActive(requestId) ||
-          selectedErrorId.value != normalized) {
+      final loaded = await ApiClient().getScriptErrorLogDetail(normalized);
+      if (!current()) {
         return;
       }
+      final detail = loaded.withScriptName(
+        selectedItem == null ? loaded.scriptName : selectedItem.scriptName,
+      );
       selectedErrorDetail.value = detail;
       scheduleSelectedErrorLogPreparation(
         detail: detail,
         renderToken: renderToken,
       );
     } catch (error) {
-      if (isErrorDetailLoadActive(requestId)) {
+      if (current()) {
         errorMessage.value = error.toString();
       }
     } finally {
-      if (isErrorDetailLoadActive(requestId)) {
+      if (current()) {
         errorDetailLoading.value = false;
       }
-      if (_errorDetailRequestId == requestId) {
+      if (_errorDetailRequestId == requestId &&
+          _errorDetailRenderToken == renderToken) {
         _errorDetailRequestId = 0;
       }
     }
@@ -131,15 +277,14 @@ extension ScriptLogBrowserErrorsX on ScriptLogBrowserController {
 
   /// Copies the selected error log text.
   void copySelectedErrorLog() {
-    final text = selectedErrorLogText.isEmpty
-        ? selectedErrorDetail.value?.log.content ?? ''
-        : selectedErrorLogText;
-    copyText(text);
+    copyText(selectedErrorLogText);
   }
 
   /// Returns to the error list page.
   void backToErrorList() {
     cancelSelectedErrorRenderWork();
+    errorDetailLoading.value = false;
+    errorMessage.value = '';
     errorDetailVisible.value = false;
     refreshVisibleErrorList();
   }

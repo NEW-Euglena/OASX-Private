@@ -253,7 +253,7 @@ class _AnalysisBody extends StatelessWidget {
                 child: SizedBox(
                   width: boxWidth,
                   height: (boxWidth * aspect).clamp(160.0, 420.0),
-                  child: _AnalysisCanvas(
+                  child: ScriptAnalysisCanvas(
                     operations: visible,
                     canvasWidth: day.canvasWidth,
                     canvasHeight: day.canvasHeight,
@@ -492,8 +492,9 @@ class _CanvasToggle extends StatelessWidget {
   }
 }
 
-class _AnalysisCanvas extends StatelessWidget {
-  const _AnalysisCanvas({
+class ScriptAnalysisCanvas extends StatelessWidget {
+  const ScriptAnalysisCanvas({
+    super.key,
     required this.operations,
     required this.canvasWidth,
     required this.canvasHeight,

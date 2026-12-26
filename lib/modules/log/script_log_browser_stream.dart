@@ -6,15 +6,20 @@ extension ScriptLogBrowserStreamX on ScriptLogBrowserController {
     if (!isRequestActive(requestId)) {
       return;
     }
-    final uri = ApiClient().buildScriptLogStreamUri(
+    Uri latestUri() => ApiClient().buildScriptLogStreamUri(
       scriptName,
       cursor: liveCursor,
       limitLines: kAutoScrollLogWindowLineLimit,
     );
     streamClient = ApiSseClient(
-      url: uri,
-      onEvent: handleStreamEvent,
-      onStateChanged: handleStreamState,
+      url: latestUri(),
+      urlProvider: latestUri,
+      onEvent: (event) {
+        if (isRequestActive(requestId)) handleStreamEvent(event);
+      },
+      onStateChanged: (state, message) {
+        if (isRequestActive(requestId)) handleStreamState(state, message);
+      },
     );
     unawaited(streamClient?.connect());
   }
@@ -52,34 +57,51 @@ extension ScriptLogBrowserStreamX on ScriptLogBrowserController {
         case 'ready':
         case 'heartbeat':
         case 'rotate':
+          if (data['cursor'] is! String || (data['cursor'] as String).isEmpty) {
+            throw const FormatException('实时日志缺少游标');
+          }
           updateLiveCursor(data['cursor']);
           break;
         case 'append':
           appendLiveLines(data);
           break;
+        case 'snapshot':
+          throw const FormatException('日志接口没有返回实时事件流');
         case 'error':
+          if (data['code'] == 'LOG_CURSOR_STALE') {
+            unawaited(refreshLatest());
+            return;
+          }
           infoError.value = data['message']?.toString() ?? payload;
           streamStatus.value = ScriptLogStreamStatus.error;
           break;
       }
     } catch (error) {
+      // 格式错误后不继续消费心跳，防止新游标掩盖被丢弃的内容。
+      unawaited(stopStream());
+      infoError.value = '实时日志格式异常，请刷新日志';
+      streamStatus.value = ScriptLogStreamStatus.error;
       printError(info: 'log[$scriptName] parse stream event: $error');
     }
   }
 
   /// Appends lines from an SSE append event.
   void appendLiveLines(Map<String, dynamic> data) {
-    final rawLines = data['lines'] as List? ?? const [];
+    final rawLines = requireLogLines(data['lines']);
+    if (data['next_cursor'] is! String ||
+        (data['next_cursor'] as String).isEmpty) {
+      throw const LogApiException('更新运行日志', '缺少下一页游标');
+    }
     final parsed = rawLines
         .whereType<Map>()
         .map((item) => ScriptLogLine.fromJson(item.cast<String, dynamic>()))
         .toList();
     if (parsed.isNotEmpty) {
-      final fresh = parsed.where((line) => !_lineKeys.contains(line.key));
-      final freshLines = fresh.toList();
+      final freshLines = parsed
+          .where((line) => _lineKeys.add(line.key))
+          .toList();
       if (freshLines.isNotEmpty) {
         lines.addAll(freshLines);
-        _lineKeys.addAll(freshLines.map((line) => line.key));
         for (final line in freshLines) {
           final score = _scoreScriptLogLineWidth(line.text);
           if (score > maxLineWidthScore) {
@@ -100,6 +122,8 @@ extension ScriptLogBrowserStreamX on ScriptLogBrowserController {
     final value = cursor?.toString() ?? '';
     if (value.isNotEmpty) {
       liveCursor = value;
+      infoError.value = '';
+      streamStatus.value = ScriptLogStreamStatus.connected;
     }
   }
 }

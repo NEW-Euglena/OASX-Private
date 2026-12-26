@@ -36,11 +36,15 @@ class ApiSseClient {
     required this.url,
     required this.onEvent,
     required this.onStateChanged,
+    this.urlProvider,
     this.retryDelay = const Duration(seconds: 3),
   });
 
   /// SSE endpoint URL.
   final Uri url;
+
+  /// 每次重连都从当前日志位置构建请求。
+  final Uri Function()? urlProvider;
 
   /// Callback invoked for every parsed event.
   final void Function(ApiSseEvent event) onEvent;
@@ -56,9 +60,11 @@ class ApiSseClient {
   HttpClient? _client;
   int _generation = 0;
   bool _disposed = false;
+  Timer? _retry;
 
   /// Starts the SSE stream and reconnect loop.
   Future<void> connect() async {
+    _retry?.cancel();
     _disposed = false;
     _generation++;
     await _open(_generation, initial: true);
@@ -66,6 +72,7 @@ class ApiSseClient {
 
   /// Stops the SSE stream and prevents future reconnects.
   Future<void> dispose() async {
+    _retry?.cancel();
     _disposed = true;
     _generation++;
     await _closeTransport();
@@ -76,6 +83,7 @@ class ApiSseClient {
       return;
     }
     await _closeTransport();
+    if (!_isActive(generation)) return;
     onStateChanged(
       initial
           ? ApiSseConnectionState.connecting
@@ -85,7 +93,11 @@ class ApiSseClient {
     final client = HttpClient();
     _client = client;
     try {
-      final request = await client.getUrl(url);
+      final request = await client.getUrl(urlProvider?.call() ?? url);
+      if (!_isActive(generation)) {
+        client.close(force: true);
+        return;
+      }
       request.persistentConnection = true;
       request.followRedirects = false;
       request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
@@ -130,7 +142,9 @@ class ApiSseClient {
     if (payload.isNotEmpty) {
       onEvent(ApiSseEvent(id: '', name: 'snapshot', data: payload));
     }
-    onStateChanged(ApiSseConnectionState.connected, null);
+    if (_isActive(generation)) {
+      onStateChanged(ApiSseConnectionState.connected, null);
+    }
   }
 
   void _listenResponse(HttpClientResponse response, int generation) {
@@ -214,7 +228,9 @@ class ApiSseClient {
           : ApiSseConnectionState.error,
       silentReconnect ? null : message,
     );
-    Future.delayed(retryDelay, () {
+    if (!_isActive(generation)) return;
+    _retry?.cancel();
+    _retry = Timer(retryDelay, () {
       if (_isActive(generation)) {
         unawaited(_open(generation, initial: false));
       }
@@ -222,10 +238,12 @@ class ApiSseClient {
   }
 
   Future<void> _closeTransport() async {
-    await _lineSubscription?.cancel();
+    final subscription = _lineSubscription;
+    final client = _client;
     _lineSubscription = null;
-    _client?.close();
     _client = null;
+    client?.close(force: true);
+    await subscription?.cancel();
   }
 
   bool _isActive(int generation) {

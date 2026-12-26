@@ -1,3 +1,4 @@
+import 'dart:convert' show utf8;
 import 'dart:typed_data';
 
 import 'package:dio_cache_interceptor/dio_cache_interceptor.dart';
@@ -8,14 +9,16 @@ import 'package:get/get.dart' hide FormData, MultipartFile;
 import 'package:get_storage/get_storage.dart';
 import 'package:oasx/api/api_interceptor.dart';
 import 'package:oasx/api/config_transfer_models.dart';
+import 'package:oasx/api/github_release_model.dart';
+import 'package:oasx/api/log_api_response.dart';
 import 'package:oasx/config/constants.dart';
 import 'package:oasx/modules/common/models/storage_key.dart';
 import 'package:oasx/modules/home/models/script_analysis_models.dart';
 import 'package:oasx/modules/home/models/script_statistics_models.dart';
 import 'package:oasx/modules/log/log_browser_models.dart';
+import 'package:oasx/modules/log/models/error_log_ownership.dart';
 import 'package:oasx/translation/i18n.dart';
 import 'package:oasx/translation/i18n_content.dart';
-import 'package:oasx/api/github_release_model.dart';
 
 import './home_model.dart';
 import './update_info_model.dart';
@@ -74,6 +77,7 @@ class ApiClient {
   factory ApiClient() => _instance;
 
   late final CacheOptions _cacheOptions;
+  final _errorOwnership = ErrorLogOwnershipResolver();
 
   ApiClient._internal() {
     final temporaryDirectory =

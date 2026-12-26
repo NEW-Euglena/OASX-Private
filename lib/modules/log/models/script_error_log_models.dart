@@ -38,6 +38,17 @@ class ScriptErrorLogItem {
   /// Number of available PNG images.
   final int imageCount;
 
+  ScriptErrorLogItem withScriptName(String? name) => ScriptErrorLogItem(
+    id: id,
+    directory: directory,
+    scriptName: name,
+    timestampMs: timestampMs,
+    time: time,
+    legacy: legacy,
+    logSize: logSize,
+    imageCount: imageCount,
+  );
+
   /// Builds an error item from JSON.
   factory ScriptErrorLogItem.fromJson(Map<String, dynamic> json) {
     return ScriptErrorLogItem(
@@ -106,6 +117,7 @@ class ScriptErrorLogText {
     required this.size,
     required this.limitBytes,
     required this.truncated,
+    this.hasTail = false,
   });
 
   /// Text file name.
@@ -123,6 +135,9 @@ class ScriptErrorLogText {
   /// Whether content was truncated.
   final bool truncated;
 
+  /// 旧后端只返回开头，不能把局部错误当作最终原因。
+  final bool hasTail;
+
   /// Builds error text from JSON.
   factory ScriptErrorLogText.fromJson(Map<String, dynamic>? json) {
     return ScriptErrorLogText(
@@ -131,6 +146,7 @@ class ScriptErrorLogText {
       size: _readInt(json?['size']) ?? 0,
       limitBytes: _readInt(json?['limit_bytes']) ?? 0,
       truncated: json?['truncated'] == true,
+      hasTail: json?['has_tail'] == true,
     );
   }
 }
@@ -172,6 +188,17 @@ class ScriptErrorLogDetail {
 
   /// Error image metadata.
   final List<ScriptErrorImageInfo> images;
+
+  ScriptErrorLogDetail withScriptName(String? name) => ScriptErrorLogDetail(
+    id: id,
+    directory: directory,
+    scriptName: name,
+    timestampMs: timestampMs,
+    time: time,
+    legacy: legacy,
+    log: log,
+    images: images,
+  );
 
   /// Builds error detail from JSON.
   factory ScriptErrorLogDetail.fromJson(Map<String, dynamic> json) {

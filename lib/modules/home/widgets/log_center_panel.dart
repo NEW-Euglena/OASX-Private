@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:oasx/api/api_client.dart';
+import 'package:oasx/modules/home/widgets/analysis_panel.dart';
 import 'package:oasx/modules/log/log_browser_models.dart';
+import 'package:oasx/modules/log/models/error_report.dart';
 import 'package:oasx/modules/log/script_log_browser_controller.dart';
 import 'package:oasx/translation/i18n_content.dart';
 
@@ -180,5 +182,45 @@ class _LogCenterPanelState extends State<LogCenterPanel> {
       _handleLogCenterScrollPosition(this);
     }
     return false;
+  }
+}
+
+/// 列表已有内容时也保留失败原因和重试入口。
+class _LogRequestError extends StatelessWidget {
+  const _LogRequestError(this.message, this.onRetry);
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.errorContainer,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Tooltip(
+                message: message,
+                child: Text(
+                  message,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colors.onErrorContainer),
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onRetry,
+              tooltip: '重试',
+              icon: Icon(Icons.refresh, color: colors.onErrorContainer),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

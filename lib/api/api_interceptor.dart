@@ -1,13 +1,17 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_nb_net/flutter_net.dart';
 import 'package:get/get.dart' hide Response;
 import 'package:oasx/translation/i18n_content.dart';
 
 class ApiInterceptor extends Interceptor {
   static const _startTimeKey = 'api_start_time';
-  static const _maxLen = 200; // 鏈€澶ф墦鍗伴暱搴?
+  static const _maxLen = 200; // 限制控制台打印长度。
 
   String _short(Object? data) {
     if (data == null) return 'null';
+    if (data is Uint8List) return '${data.length} bytes';
     final str = data.toString();
     if (str.length > _maxLen) {
       return '${str.substring(0, _maxLen)}...';
@@ -34,8 +38,9 @@ class ApiInterceptor extends Interceptor {
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
     final start = response.requestOptions.extra[_startTimeKey] as int?;
-    final duration =
-        start != null ? DateTime.now().millisecondsSinceEpoch - start : null;
+    final duration = start != null
+        ? DateTime.now().millisecondsSinceEpoch - start
+        : null;
     final status = response.statusCode;
     final uri = response.requestOptions.uri;
     printInfo(
@@ -53,45 +58,63 @@ class ApiInterceptor extends Interceptor {
       return;
     }
     int code = err.response!.statusCode!;
-    final data = err.response!.data;
+    dynamic data = err.response!.data;
+    if (data is Uint8List && err.requestOptions.path.startsWith('/logs/')) {
+      // 截图按字节接收，出错时后端返回的却是 JSON 或纯文本。
+      final body = utf8.decode(data, allowMalformed: true);
+      try {
+        data = jsonDecode(body);
+      } on FormatException {
+        data = _short(body);
+      }
+    }
     String msg = I18n.networkUnknownError.tr;
     if (data is Map) {
       final message = data['message'];
       final detail = data['detail'];
-      final value = message ?? detail;
+      final value =
+          message ?? (detail is Map ? detail['message'] ?? detail : detail);
       if (value != null && value.toString().trim().isNotEmpty) {
         msg = value.toString();
       }
     } else if (data != null && data.toString().trim().isNotEmpty) {
       msg = data.toString();
     }
-    switch (code) {
-      case 403:
-        break;
-      case 404:
-        showNetErrCodeSnackBar(I18n.networkNotFound.tr, code);
-        break;
-      case 500:
-      case 400:
-        showErrSnackBar(I18n.networkServerError.tr, code, msg);
-        break;
-      default:
-        showNetErrCodeSnackBar(msg, code);
-        break;
+    // 日志失败由当前面板展示，游标过期会自行恢复，避免轮询时重复弹窗。
+    if (!err.requestOptions.path.startsWith('/logs/')) {
+      switch (code) {
+        case 403:
+          break;
+        case 404:
+          showNetErrCodeSnackBar(I18n.networkNotFound.tr, code);
+          break;
+        case 500:
+        case 400:
+          showErrSnackBar(I18n.networkServerError.tr, code, msg);
+          break;
+        default:
+          showNetErrCodeSnackBar(msg, code);
+          break;
+      }
     }
     err.response?.data = {'code': code, 'error': msg, 'data': ''};
     handler.resolve(err.response!);
   }
 
   void showNetErrSnackBar() {
-    Get.snackbar(I18n.networkError.tr, I18n.networkConnectTimeout.tr,
-        duration: const Duration(seconds: 5));
+    Get.snackbar(
+      I18n.networkError.tr,
+      I18n.networkConnectTimeout.tr,
+      duration: const Duration(seconds: 5),
+    );
   }
 
   void showNetErrCodeSnackBar(String msg, int code) {
     Get.snackbar(
-        I18n.networkError.tr, '${I18n.networkErrorCode.tr}: $code | $msg',
-        duration: const Duration(seconds: 5));
+      I18n.networkError.tr,
+      '${I18n.networkErrorCode.tr}: $code | $msg',
+      duration: const Duration(seconds: 5),
+    );
   }
 
   void showErrSnackBar(String title, int code, String msg) {

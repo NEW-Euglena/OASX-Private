@@ -26,25 +26,30 @@ class LogCenterErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
+      if (controller.errorDetailVisible.value) return _buildDetail(context);
       if (controller.errorListLoading.value && controller.errorItems.isEmpty) {
         return const Center(child: CircularProgressIndicator());
       }
       if (controller.errorMessage.value.isNotEmpty &&
           controller.errorItems.isEmpty) {
-        return Center(child: Text(controller.errorMessage.value));
+        return Center(child: _buildListError());
       }
       if (controller.errorItems.isEmpty) {
         return Center(child: Text(I18n.homeLogNoErrors.tr));
       }
-      return controller.errorDetailVisible.value
-          ? _buildDetail(context)
-          : _buildList(context);
+      return _buildList(context);
     });
   }
+
+  Widget _buildListError() => _LogRequestError(
+    controller.errorMessage.value,
+    () => controller.loadErrorList(reset: true),
+  );
 
   Widget _buildList(BuildContext context) {
     return Column(
       children: [
+        if (controller.errorMessage.value.isNotEmpty) _buildListError(),
         Expanded(
           child: Scrollbar(
             controller: listScrollController,
@@ -67,12 +72,28 @@ class LogCenterErrorView extends StatelessWidget {
                   return ListTile(
                     dense: true,
                     selected: selected,
-                    title: Text(
-                      item.timestampMs.toString(),
-                      style: Theme.of(context).textTheme.titleMedium,
+                    title: FutureBuilder<ErrorLogSummary>(
+                      key: ValueKey(item.id),
+                      future: controller.errorSummary(item),
+                      builder: (context, snapshot) {
+                        final summary = snapshot.data;
+                        final title = summary == null
+                            ? '正在识别任务…'
+                            : '${summary.taskTitle} · ${summary.typeTitle}';
+                        return Tooltip(
+                          message: '${item.id}\n${summary?.type ?? title}',
+                          child: Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      },
                     ),
                     subtitle: Text(
-                      '${_formatErrorTime(item)} · ${item.imageCount} ${I18n.homeLogImages.tr}',
+                      '${item.scriptName ?? "归属未确认"} · ${_formatErrorTime(item)}'
+                      ' · ${item.imageCount} ${I18n.homeLogImages.tr}',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     onTap: () => controller.selectError(item.id),
