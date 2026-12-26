@@ -10,7 +10,6 @@ import 'package:oasx/modules/home/models/config_model.dart';
 import 'package:oasx/modules/home/models/taskitem_model.dart';
 import 'package:oasx/service/websocket_service.dart';
 import 'package:oasx/translation/i18n_content.dart';
-import 'package:oasx/utils/extension_utils.dart';
 import 'package:oasx/utils/platform_utils.dart';
 import 'package:oasx/utils/time_utils.dart';
 import 'package:oasx/modules/log/script_log_controller.dart';
@@ -24,6 +23,7 @@ class ScriptService extends GetxService {
   // ignore: unused_field
   final _storage = GetStorage();
   final wsService = Get.find<WebSocketService>();
+  final _connectionStates = <String, StreamSubscription<WsStatus>>{};
   final scriptModelMap = <String, ScriptModel>{}.obs;
   final scriptOrderList = <String>[].obs;
   final autoScriptList = <String>[].obs;
@@ -41,6 +41,7 @@ class ScriptService extends GetxService {
 
   @override
   Future<void> onClose() async {
+    await _cancelStateListeners();
     await Future.wait([
       ...scriptModelMap.keys.map(
         (e) => Future.wait([
@@ -53,6 +54,12 @@ class ScriptService extends GetxService {
     ]);
     scriptModelMap.clear();
     super.onClose();
+  }
+
+  Future<void> _cancelStateListeners() async {
+    final subscriptions = _connectionStates.values.toList();
+    _connectionStates.clear();
+    await Future.wait(subscriptions.map((sub) => sub.cancel()));
   }
 
   void addScriptModel(dynamic sm) {
@@ -81,6 +88,7 @@ class ScriptService extends GetxService {
 
   void deleteScriptModel(String name) {
     if (!scriptModelMap.containsKey(name)) return;
+    _connectionStates.remove(name)?.cancel();
     scriptModelMap.remove(name);
     wsService.close(name);
     autoScriptList.removeWhere((e) => e == name);
@@ -161,6 +169,7 @@ class ScriptService extends GetxService {
   }
 
   Future<void> resetDashboardState() async {
+    await _cancelStateListeners();
     await wsService.closeAll();
     final names = scriptModelMap.keys.toList();
     for (final name in names) {

@@ -10,9 +10,13 @@ extension ScriptServiceWsX on ScriptService {
       name: name,
       listener: (mg) => wsListener(mg, name),
     );
-    client.status.listen(
-      (wsStatus) => scriptModelMap[name]?.update(state: wsStatus.scriptState),
-    );
+    await _connectionStates.remove(name)?.cancel();
+    _connectionStates[name] = client.status.listen((status) {
+      // 连接恢复后等待服务端确认状态，已收到的状态不能被连接通知覆盖。
+      if (status != WsStatus.connected) {
+        scriptModelMap[name]?.update(state: ScriptState.updating);
+      }
+    });
   }
 
   Future<void> startScript(String name) async {
@@ -31,6 +35,7 @@ extension ScriptServiceWsX on ScriptService {
       return;
     }
     final data = jsonDecode(message) as Map<String, dynamic>;
+    if (!scriptModelMap.containsKey(name)) return;
     if (data.containsKey('state')) {
       scriptModelMap[name]!.update(state: ScriptState.getState(data['state']));
       return;

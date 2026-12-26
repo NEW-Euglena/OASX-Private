@@ -60,6 +60,7 @@ extension ScriptServiceConfigX on ScriptService {
     if (normalized.isEmpty) {
       return;
     }
+    await _connectionStates.remove(normalized)?.cancel();
     await wsService.close(normalized);
     if (Get.isRegistered<ScriptLogController>(tag: normalized)) {
       try {

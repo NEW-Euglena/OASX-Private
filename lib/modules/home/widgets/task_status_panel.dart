@@ -82,7 +82,7 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final task = visibleTasks[index];
-                      return TaskStatusRow(
+                      return Obx(() => TaskStatusRow(
                         key: ValueKey(task.rowId),
                         controller: widget.controller,
                         sourceScriptName: widget.scriptModel.name,
@@ -100,7 +100,7 @@ class _TaskStatusPanelState extends State<TaskStatusPanel> {
                         dragEnabled: widget.controller.canUseDesktopDragCopy,
                         swipeEnabled: !_isSwipeDisabled(task),
                         activeDragPayload: dragPayload,
-                      );
+                      ));
                     },
                   ),
           ),

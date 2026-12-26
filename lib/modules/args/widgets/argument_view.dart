@@ -295,21 +295,18 @@ class _ArgumentViewState extends State<ArgumentView> {
     );
   }
 
-  void _scheduleStringChange(String value) {
+  void _scheduleStringChange(String value) => _editText(value, onStringChanged);
+  void _scheduleNumberChange(String value) => _editText(value, onNumberChanged);
+  void _scheduleIntegerChange(String value) => _editText(value, onIntegerChanged);
+
+  void _editText(String value, ValueChanged<String> change) {
     timer?.cancel();
-    timer =
-        Timer(const Duration(milliseconds: 150), () => onStringChanged(value));
+    // 草稿在切换任务、保存和退出编辑页前必须包含最后一次输入。
+    if (_isDraftMode) {
+      change(value);
+      return;
+    }
+    timer = Timer(const Duration(milliseconds: 150), () => change(value));
   }
 
-  void _scheduleNumberChange(String value) {
-    timer?.cancel();
-    timer =
-        Timer(const Duration(milliseconds: 150), () => onNumberChanged(value));
-  }
-
-  void _scheduleIntegerChange(String value) {
-    timer?.cancel();
-    timer =
-        Timer(const Duration(milliseconds: 150), () => onIntegerChanged(value));
-  }
 }
