@@ -37,9 +37,9 @@ class DeployGitConfig {
     return DeployGitConfig(
       repository: _stringValue(
         git['Repository'],
-        'https://e.coding.net/onmyojiautoscript/oas/OnmyojiAutoScript.git',
+        'https://github.com/NEW-Euglena/OAS-Private.git',
       ),
-      branch: _stringValue(git['Branch'], 'master'),
+      branch: _stringValue(git['Branch'], 'mine'),
       gitExecutable: _stringValue(
         git['GitExecutable'],
         './toolkit/Git/mingw64/bin/git.exe',
