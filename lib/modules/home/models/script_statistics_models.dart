@@ -82,6 +82,7 @@ class ScriptStatisticsBattleSummary {
 class ScriptTaskRunRecord {
   /// Creates a run interval from parsed values.
   ScriptTaskRunRecord({
+    this.status = '',
     required this.startTimeText,
     required this.endTimeText,
     required this.durationSeconds,
@@ -97,6 +98,7 @@ class ScriptTaskRunRecord {
     final startTimeText = _readString(json['start_time']);
     final endTimeText = _readString(json['end_time']);
     return ScriptTaskRunRecord(
+      status: _readString(json['status']),
       startTimeText: startTimeText,
       endTimeText: endTimeText,
       durationSeconds: _readDouble(json['duration_seconds']),
@@ -115,6 +117,7 @@ class ScriptTaskRunRecord {
 
   /// Raw end time text.
   final String endTimeText;
+  final String status;
 
   /// Run duration in seconds.
   final double durationSeconds;
@@ -142,7 +145,7 @@ class ScriptTaskRunRecord {
 
   /// Stable key used to restore a selected run after updates.
   String get selectionKey {
-    return '$startTimeText|$endTimeText|$durationSeconds|$battleCount';
+    return '$startTimeText|$endTimeText|$durationSeconds|$battleCount|$status';
   }
 
   /// Whether the run contains a valid start and end time.

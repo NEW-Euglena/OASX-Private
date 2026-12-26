@@ -26,6 +26,8 @@ class ScriptStatisticsDetailSection extends StatelessWidget {
         label: I18n.homeStatsNoTaskSelected.tr,
       );
     }
+    final abnormal = runs.where((r) => r.status == 'abnormal').length;
+    final stopped = runs.where((r) => r.status == 'stopped').length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -33,6 +35,10 @@ class ScriptStatisticsDetailSection extends StatelessWidget {
           '${I18n.homeStatsRunDetails.tr}: ${taskName.tr}',
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        if (abnormal + stopped > 0)
+          Text(Get.locale?.languageCode == 'en'
+              ? 'Abnormal exits $abnormal · Manual stops $stopped'
+              : '异常终止 $abnormal 次 · 手动停止 $stopped 次'),
         const SizedBox(height: 10),
         if (runs.isEmpty)
           _DetailPlaceholder(label: I18n.homeStatsTaskDetailEmpty.tr)
@@ -95,6 +101,18 @@ class _RunCard extends StatelessWidget {
     final color = statisticsTaskColor(taskName);
     final scheme = Theme.of(context).colorScheme;
     final hasBattle = run.battleCount > 0;
+    final (zh, en) = switch (run.status) {
+      'completed' => ('正常完成', 'Completed'),
+      'stopped' => ('手动停止', 'Manually stopped'),
+      'abnormal' => ('异常终止', 'Abnormal exit'),
+      'waiting' => ('等待协作', 'Waiting for partner'),
+      'failed' => ('任务失败', 'Failed'),
+      'interrupted' => ('任务中断', 'Interrupted'),
+      'delayed' => ('已推迟', 'Delayed'),
+      'open' => ('未收到结束记录', 'No end recorded'),
+      'ended' => ('已结束', 'Ended'),
+      _ => ('', ''),
+    };
     return Card(
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
@@ -133,6 +151,18 @@ class _RunCard extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                   ),
+                  if (zh.isNotEmpty)
+                    Text(
+                      Get.locale?.languageCode == 'en' ? en : zh,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: switch (run.status) {
+                          'failed' || 'abnormal' => scheme.error,
+                          'stopped' || 'waiting' || 'delayed' => scheme.tertiary,
+                          'completed' => scheme.primary,
+                          _ => scheme.onSurfaceVariant,
+                        },
+                      ),
+                    ),
                   const SizedBox(height: 6),
                   Text(
                     hasBattle
