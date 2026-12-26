@@ -158,10 +158,16 @@ class Args extends StatelessWidget {
     final setArgument = setArgumentOverride ?? controller.setArgument;
     final groupsModel = controller.groupsData.value[groupName]!;
     final result = <Widget>[const Divider()];
+    // 同一组的御魂预设共用说明，每个参数仍能单独查看。
+    final soulHelp = <String>{};
     for (int i = 0; i < groupsModel.members.length; i++) {
       final member = groupsModel.members[i] as ArgumentModel;
+      if (member.isSoulPreset && member.helpText.isNotEmpty) {
+        soulHelp.add(member.helpText);
+      }
       result.add(
         ArgumentView(
+          showInlineHelp: !member.isSoulPreset,
           key: ValueKey<String>(
             'args-$selectedScript-$selectedTask-$groupName-${member.title}',
           ),
@@ -171,6 +177,19 @@ class Args extends StatelessWidget {
           getGroupName: groupsModel.getGroupName,
           lockImmediateScheduling: lockImmediateScheduling,
           index: i,
+        ),
+      );
+    }
+    for (final help in soulHelp) {
+      result.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Builder(
+            builder: (context) => SelectableText(
+              help,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         ),
       );
     }

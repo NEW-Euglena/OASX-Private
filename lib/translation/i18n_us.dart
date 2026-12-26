@@ -9,6 +9,9 @@ final Map<String, String> _us_base_map = {
   ..._us_invite_config,
   ..._us_general_battle_config,
   ..._us_switch_soul,
+  'ban_name': 'Celebrity duel ban check',
+  'ban_name_help':
+      'Leave blank to skip. Use Kaguya for slot 5, 2,Kaguya for slot 2, or five names in order separated by commas.',
 };
 
 final Map<String, String> _us_ui = {
@@ -469,7 +472,7 @@ final Map<String, String> _us_switch_soul = {
       '''The initial value is not suitable; you need to set it according to your own situation. 
 '1,2' indicates the first preset group and the second team. 
 Please use a comma from the English input method. 
-Preset groups support [1-7], and preset teams support [1-4]''',
+Preset groups support [1-8], and preset teams support [1-4]''',
   'enable_switch_by_name_help':
       'This is another way to switch souls. Compared to the method above, it supports more presets, but similarly, you still need to ensure that the preset team is in a locked state',
 };

@@ -6,6 +6,7 @@ class ArgumentView extends StatefulWidget {
     required this.getGroupName,
     required this.index,
     this.lockImmediateScheduling = false,
+    this.showInlineHelp = true,
     Key? key,
     this.scriptName,
     this.taskName,
@@ -15,6 +16,7 @@ class ArgumentView extends StatefulWidget {
   final String Function() getGroupName;
   final int index;
   final bool lockImmediateScheduling;
+  final bool showInlineHelp;
   final String? scriptName;
   final String? taskName;
 
@@ -64,37 +66,65 @@ class _ArgumentViewState extends State<ArgumentView> {
     return Obx(() {
       landscape = MediaQuery.of(context).orientation == Orientation.landscape;
       _syncTextController();
-      final title = _title();
+      final help = model.helpText;
+      final title = _title(help);
       final form = _buildFormSection();
-      if (landscape) {
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: title),
-            const SizedBox(width: 12),
-            Expanded(child: form),
-          ],
-        ).padding(bottom: 8);
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [title, form],
-      ).padding(bottom: 8);
+      final field = landscape
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: title),
+                const SizedBox(width: 12),
+                Expanded(child: form),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, form],
+            );
+      final Widget annotated = help.isEmpty
+          ? field
+          : Tooltip(
+              message: help,
+              waitDuration: const Duration(milliseconds: 350),
+              triggerMode: TooltipTriggerMode.longPress,
+              constraints: const BoxConstraints(maxWidth: 420),
+              preferBelow: true,
+              child: field,
+            );
+      return annotated.padding(bottom: 8);
     });
   }
 
-  Widget _title() {
+  Widget _title(String help) {
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SelectableText(
-          model.title.tr,
-          style: Theme.of(context).textTheme.bodyMedium,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SelectableText(
+                model.label,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+            if (help.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
         ),
-        if (model.description != null && model.description!.isNotEmpty)
+        if (widget.showInlineHelp && help.isNotEmpty)
           SelectableText(
-            model.description!.tr,
-            style: Theme.of(context).textTheme.bodySmall,
+            help,
+            style: theme.textTheme.bodySmall,
           ).padding(top: 4),
       ],
     );

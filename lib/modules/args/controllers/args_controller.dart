@@ -413,6 +413,7 @@ class ArgumentModel {
   dynamic value;
   final String type;
   final String? description;
+  final String? displayTitle;
   final List<String>? enumEnum;
   final dynamic minimum;
   final dynamic maximum;
@@ -424,10 +425,32 @@ class ArgumentModel {
     this.maximum,
     this.defaultValue,
     this.description, {
+    this.displayTitle,
     required this.title,
     required this.value,
     required this.type,
   });
+
+  String get label {
+    final translated = title.tr;
+    if (translated != title || displayTitle?.isNotEmpty != true) {
+      return translated;
+    }
+    return displayTitle!.tr;
+  }
+
+  String get helpText {
+    final original = description?.tr.trim() ?? '';
+    if (title != 'ban_name') return original;
+    final hint = 'ban_name_help'.tr;
+    if (hint == 'ban_name_help') return original;
+    if (original.isEmpty || original == hint) return hint;
+    return '$original\n$hint';
+  }
+
+  bool get isSoulPreset =>
+      description == 'switch_group_team_help' ||
+      description == 'activity_switch_group_team_help';
 
   factory ArgumentModel.fromJson(Map<String, dynamic> json) {
     return ArgumentModel(
@@ -437,6 +460,7 @@ class ArgumentModel {
       json['defaultValue'],
       json['description'],
       title: json['name'] as String,
+      displayTitle: json['title'] as String?,
       value: json['value'],
       type: json['type'] as String,
     );
