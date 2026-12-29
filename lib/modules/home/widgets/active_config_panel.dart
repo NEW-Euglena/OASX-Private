@@ -10,6 +10,7 @@ import 'package:oasx/modules/home/widgets/analysis_panel.dart';
 import 'package:oasx/modules/home/widgets/resource_stat_panel.dart';
 import 'package:oasx/modules/home/widgets/statistics_panel.dart';
 import 'package:oasx/modules/home/widgets/task_catalog_panel.dart';
+import 'package:oasx/modules/home/widgets/task_progress_panel.dart';
 import 'package:oasx/modules/home/widgets/task_status_panel.dart';
 import 'package:oasx/translation/i18n_content.dart';
 
@@ -194,6 +195,7 @@ class ActiveConfigPanel extends StatelessWidget {
         onQuickRun: onQuickRun,
         onQuickWait: onQuickWait,
       ),
+      HomeWorkbenchTab.progress => TaskProgressPanel(scriptName: script.name),
       HomeWorkbenchTab.stats => const ScriptStatisticsPanel(),
       HomeWorkbenchTab.resources => const ResourceStatPanel(),
       HomeWorkbenchTab.analysis => const ScriptAnalysisPanel(),
@@ -205,6 +207,7 @@ class ActiveConfigPanel extends StatelessWidget {
     return switch (value) {
       HomeWorkbenchTab.status => I18n.overview.tr,
       HomeWorkbenchTab.tasks => I18n.homeTasksTab.tr,
+      HomeWorkbenchTab.progress => I18n.progressTab.tr,
       HomeWorkbenchTab.stats => I18n.homeStatsTab.tr,
       HomeWorkbenchTab.resources => I18n.resourceStatTab.tr,
       HomeWorkbenchTab.analysis => I18n.homeAnalysisTab.tr,

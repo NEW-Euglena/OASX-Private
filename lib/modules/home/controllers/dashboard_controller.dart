@@ -59,11 +59,12 @@ enum HomeScriptStateFilter { all, running, abnormal, stopped, offline }
 enum HomeWorkbenchPage { scripts, workspace }
 
 /// Defines the visible home workbench tab for the active script.
-enum HomeWorkbenchTab { status, tasks, stats, resources, logs, analysis }
+enum HomeWorkbenchTab { status, tasks, stats, resources, logs, analysis, progress }
 
 /// Returns whether the tab belongs to the right desktop sidebar.
 bool isHomeWorkbenchSidebarTab(HomeWorkbenchTab value) {
-  return value == HomeWorkbenchTab.stats ||
+  return value == HomeWorkbenchTab.progress ||
+      value == HomeWorkbenchTab.stats ||
       value == HomeWorkbenchTab.resources ||
       value == HomeWorkbenchTab.analysis ||
       value == HomeWorkbenchTab.logs;
@@ -90,6 +91,7 @@ List<HomeWorkbenchTab> resolveHomeWorkbenchTabs(HomeWorkbenchLayoutMode mode) {
     HomeWorkbenchTab.status,
     HomeWorkbenchTab.tasks,
     HomeWorkbenchTab.logs,
+    HomeWorkbenchTab.progress,
     HomeWorkbenchTab.stats,
     HomeWorkbenchTab.resources,
   ];
@@ -104,6 +106,7 @@ List<HomeWorkbenchTab> resolveHomeWorkbenchSidebarTabs(
   }
   return const [
     HomeWorkbenchTab.logs,
+    HomeWorkbenchTab.progress,
     HomeWorkbenchTab.stats,
     HomeWorkbenchTab.resources,
     HomeWorkbenchTab.analysis,

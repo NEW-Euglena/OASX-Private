@@ -7,6 +7,7 @@ import 'package:oasx/modules/home/widgets/workbench_log_dock.dart';
 import 'package:oasx/modules/home/widgets/analysis_panel.dart';
 import 'package:oasx/modules/home/widgets/resource_stat_panel.dart';
 import 'package:oasx/modules/home/widgets/statistics_panel.dart';
+import 'package:oasx/modules/home/widgets/task_progress_panel.dart';
 import 'package:oasx/translation/i18n_content.dart';
 
 /// Hosts the desktop right sidebar for statistics and logs.
@@ -53,6 +54,9 @@ class WorkbenchSidebarPanel extends StatelessWidget {
               const SizedBox(height: 12),
               Expanded(
                 child: switch (currentTab) {
+                  HomeWorkbenchTab.progress => TaskProgressPanel(
+                    scriptName: controller.activeScriptName.value,
+                  ),
                   HomeWorkbenchTab.stats => const ScriptStatisticsPanel(),
                   HomeWorkbenchTab.resources => const ResourceStatPanel(),
                   HomeWorkbenchTab.analysis => const ScriptAnalysisPanel(),
@@ -71,6 +75,7 @@ class WorkbenchSidebarPanel extends StatelessWidget {
   /// Resolves a localized label for one sidebar tab.
   String _tabLabel(HomeWorkbenchTab value) {
     return switch (value) {
+      HomeWorkbenchTab.progress => I18n.progressTab.tr,
       HomeWorkbenchTab.stats => I18n.homeStatsTab.tr,
       HomeWorkbenchTab.resources => I18n.resourceStatTab.tr,
       HomeWorkbenchTab.analysis => I18n.homeAnalysisTab.tr,
