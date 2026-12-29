@@ -91,7 +91,7 @@ void main() {
     ]);
     final msg = soul.tr;
     expect(msg, contains('1–8'));
-    expect(msg, contains('1–4'));
+    expect(msg, contains('1–7'));
     expect(find.byTooltip(msg), findsNWidgets(2));
     expect(find.text(msg), findsOneWidget);
     expect(find.text('-1,-1'), findsNWidgets(2));

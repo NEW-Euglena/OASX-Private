@@ -115,7 +115,7 @@ final Map<String, String> _cn_sweep_config = {
   'mt_ap_team': '体力爬塔队伍编号',
   'mt_ap_team_name': '体力爬塔队伍名称',
   'pass_group_team': '名帖御魂分组',
-  'pass_group_team_help': '组号[1-8],队伍号[1-4]',
+  'pass_group_team_help': '组号[1-8],队伍号[1-7]',
   'pass_group_team_name': '名帖御魂预设名',
   'preset_name': '预设名称',
   'preset_number': '预设编号',
