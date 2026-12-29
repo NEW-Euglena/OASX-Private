@@ -12,7 +12,7 @@ final Map<String, String> _cn_global_game = {
   I18n.invitationDetectInterval: '检测间隔',
   I18n.invitationDetectIntervalHelp: '默认每隔10秒检测一次是否有协作',
   I18n.whenNetworkAbnormal: '当网络异常时',
-  I18n.whenNetworkAbnormalHelp: '默认会先等待10S',
+  I18n.whenNetworkAbnormalHelp: '默认最多等待20秒，连接提示消失后立即继续',
   I18n.whenNetworkError: '当网络出错需要重新连接服务器时',
   I18n.whenNetworkErrorHelp: '重启游戏',
   I18n.homeClientClear: '启用庭院客户端清空缓存',

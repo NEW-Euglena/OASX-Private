@@ -231,7 +231,7 @@ final Map<String, String> _cn_sweep_config = {
   'restart': '重启',
   'run_sequence': '运行顺序',
   'same_server': '同区',
-  'wait_10s': '等待10秒',
+  'wait_10s': '最多等待20秒',
   'wild': '野队',
   'window_background': '窗口后台',
   'window_message': '窗口消息',
